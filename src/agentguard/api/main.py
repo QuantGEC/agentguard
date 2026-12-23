@@ -11,14 +11,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from agentguard.api.routes import health, policies, workflows
+from agentguard.workflow.runner import runner
 
 log = structlog.get_logger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    await runner.start()
     log.info("agentguard_started", version="0.1.0")
     yield
+    await runner.stop()
 
 
 app = FastAPI(
