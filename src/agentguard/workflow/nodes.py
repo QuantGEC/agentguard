@@ -15,6 +15,7 @@ from typing import Any
 import structlog
 from langgraph.types import interrupt
 
+from agentguard.alerts.violation import emit_violation_alert
 from agentguard.audit.chain import AuditChain
 from agentguard.core.models import PolicyCheckRequest, PolicyDecision, WorkflowStatus
 from agentguard.financial.limits import AllocationRequest, check_limits
@@ -214,6 +215,17 @@ async def policy_check_node(state: WorkflowRunState) -> dict[str, Any]:
         decision=response.decision,
         violations=response.violations,
     )
+
+    # Emit structured alert on every DENY (FR-025, FR-026)
+    if response.decision == PolicyDecision.DENY:
+        emit_violation_alert(
+            workflow_id=wid,
+            agent_id=state["agent_id"],
+            action=state["action"],
+            violations=response.violations,
+            policy_path=response.policy_path,
+            opa_input=opa_input.payload,
+        )
 
     return {
         "policy_decision": response.decision,
