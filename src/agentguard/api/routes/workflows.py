@@ -100,6 +100,16 @@ async def approve_workflow(workflow_id: UUID, approval: ApprovalRequest) -> Work
             detail=f"Workflow status is '{current_status}', cannot approve",
         )
 
+    # T-012: Self-approval prevention — requester cannot approve their own workflow
+    if state.get("agent_id") == approval.reviewer_id:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"Self-approval denied: reviewer '{approval.reviewer_id}' "
+                f"is the same as the requesting agent"
+            ),
+        )
+
     result = await runner.resume(
         workflow_id=workflow_id,
         approved=approval.approved,

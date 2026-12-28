@@ -42,6 +42,10 @@ class WorkflowRunState(TypedDict):
     audit_entries: list[str]   # entry hashes, in order
     audit_chain_tip: str
 
+    # Integrity
+    payload_hash: str | None          # sha256 of payload at intake (T-015)
+    approval_requested_at: str | None # ISO timestamp when approval was requested (T-014)
+
     # Lifecycle
     status: WorkflowStatus
     error: str | None

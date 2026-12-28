@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
+from datetime import datetime, timezone
 
 
 @dataclass(frozen=True)
@@ -18,6 +19,7 @@ class PositionLimits:
     max_sector_pct: Decimal = Decimal("30.00")        # 30% single sector
     max_leverage: Decimal = Decimal("2.00")           # 2x gross leverage
     max_drawdown_pct: Decimal = Decimal("20.00")      # 20% max drawdown trigger
+    max_valuation_age_seconds: int = 900              # 15 min stale data threshold (T-008)
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,8 @@ class AllocationRequest:
     portfolio_nav: Decimal
     current_sector_exposure_pct: Decimal = Decimal("0")
     current_leverage: Decimal = Decimal("1.00")
+    available_cash: Decimal | None = None           # None = not enforced (T-007)
+    valuation_timestamp: datetime | None = None     # None = not checked (T-008)
 
     def position_value(self) -> Decimal:
         """Exact position value — no floats."""
@@ -107,5 +111,36 @@ def check_limits(
             limit=limits.max_leverage,
             message=f"Leverage {request.current_leverage}x exceeds {limits.max_leverage}x limit",
         ))
+
+    # T-007: Insufficient cash — position value must not exceed available cash
+    if request.available_cash is not None:
+        pv = request.position_value()
+        if pv > request.available_cash:
+            violations.append(LimitViolation(
+                rule="insufficient_cash",
+                actual=pv,
+                limit=request.available_cash,
+                message=(
+                    f"Position value ${pv} exceeds available cash ${request.available_cash}"
+                ),
+            ))
+
+    # T-008: Stale valuation — reject if price data is too old
+    if request.valuation_timestamp is not None:
+        now = datetime.now(timezone.utc)
+        ts = request.valuation_timestamp
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        age_seconds = int((now - ts).total_seconds())
+        if age_seconds > limits.max_valuation_age_seconds:
+            violations.append(LimitViolation(
+                rule="stale_valuation",
+                actual=Decimal(str(age_seconds)),
+                limit=Decimal(str(limits.max_valuation_age_seconds)),
+                message=(
+                    f"Valuation data is {age_seconds}s old "
+                    f"(limit {limits.max_valuation_age_seconds}s) — stale data rejected"
+                ),
+            ))
 
     return LimitCheckResult(passed=len(violations) == 0, violations=violations)

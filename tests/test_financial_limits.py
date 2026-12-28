@@ -5,7 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from agentguard.financial.limits import (
@@ -103,7 +103,7 @@ def test_zero_nav_raises():
     price=st.decimals(min_value=Decimal("0.01"), max_value=Decimal("10000"), places=2),
     nav=st.decimals(min_value=Decimal("1"), max_value=Decimal("1000000000"), places=2),
 )
-@settings(max_examples=500)
+@settings(max_examples=500, suppress_health_check=[HealthCheck.too_slow])
 def test_position_value_invariant(quantity: Decimal, price: Decimal, nav: Decimal):
     """position_value must always equal quantity * price (rounded to cents)."""
     req = AllocationRequest(

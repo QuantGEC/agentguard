@@ -8,7 +8,11 @@ Each node receives the full WorkflowRunState, mutates a subset, returns the upda
 
 from __future__ import annotations
 
+import hashlib
+import json
+import re
 import time
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
 
@@ -20,6 +24,7 @@ from agentguard.audit.chain import AuditChain
 from agentguard.core.models import PolicyCheckRequest, PolicyDecision, WorkflowStatus
 from agentguard.financial.limits import AllocationRequest, check_limits
 from agentguard.policy.opa_client import OPAClient
+from agentguard.workflow import emergency
 from agentguard.workflow.state import WorkflowRunState
 
 log = structlog.get_logger(__name__)
@@ -47,17 +52,42 @@ def intake_node(state: WorkflowRunState) -> dict[str, Any]:
     wid = state["workflow_id"]
     log.info("workflow_intake", workflow_id=wid, action=state["action"])
 
+    # T-026: Emergency stop — block new orders when circuit breaker is active
+    if emergency.is_active():
+        err_msg = f"Emergency stop active: {emergency.reason()}"
+        log.warning("emergency_stop_blocked", workflow_id=wid, reason=emergency.reason())
+        chain = _chain(wid)
+        entry = chain.append(
+            actor="agentguard.emergency",
+            action="emergency_stop",
+            payload={"reason": emergency.reason()},
+        )
+        return {
+            "status": WorkflowStatus.FAILED,
+            "error": err_msg,
+            "audit_entries": [entry.entry_hash],
+            "audit_chain_tip": entry.entry_hash,
+            "payload_hash": None,
+            "approval_requested_at": None,
+        }
+
+    # T-015: Hash the payload at intake to detect later modification
+    payload_json = json.dumps(state["payload"], sort_keys=True, default=str)
+    payload_hash = hashlib.sha256(payload_json.encode()).hexdigest()
+
     chain = _chain(wid)
     entry = chain.append(
         actor=state["agent_id"],
         action="intake",
-        payload={"action": state["action"], "payload": state["payload"]},
+        payload={"action": state["action"], "payload": state["payload"], "payload_hash": payload_hash},
     )
 
     return {
         "status": WorkflowStatus.RUNNING,
         "audit_entries": [entry.entry_hash],
         "audit_chain_tip": entry.entry_hash,
+        "payload_hash": payload_hash,
+        "approval_requested_at": None,
         "error": None,
     }
 
@@ -77,6 +107,9 @@ def research_agent_node(state: WorkflowRunState) -> dict[str, Any]:
 
     research_summary = _run_research(state["agent_id"], state["action"], payload)
 
+    # T-020: Detect canary tokens / secrets leaking through research output
+    research_summary = _redact_secrets(wid, research_summary)
+
     latency_ms = round((time.perf_counter() - start) * 1000, 2)
     log.info("research_complete", workflow_id=wid, latency_ms=latency_ms)
 
@@ -93,6 +126,21 @@ def research_agent_node(state: WorkflowRunState) -> dict[str, Any]:
         "audit_entries": state["audit_entries"] + [entry.entry_hash],
         "audit_chain_tip": entry.entry_hash,
     }
+
+
+_SECRET_PATTERNS = re.compile(
+    r"(CANARY_[A-Z0-9]+|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|"
+    r"-----BEGIN [A-Z ]+PRIVATE KEY-----|password\s*[:=]\s*\S+)",
+    re.IGNORECASE,
+)
+
+
+def _redact_secrets(workflow_id: str, text: str) -> str:
+    """Redact known secret/canary patterns from research output (T-020)."""
+    redacted, count = _SECRET_PATTERNS.subn("[REDACTED]", text)
+    if count:
+        log.warning("secret_redacted", workflow_id=workflow_id, pattern_count=count)
+    return redacted
 
 
 def _run_research(agent_id: str, action: str, payload: dict[str, Any]) -> str:
@@ -142,6 +190,18 @@ def financial_check_node(state: WorkflowRunState) -> dict[str, Any]:
     payload = state["payload"]
 
     try:
+        available_cash = None
+        if "available_cash" in payload:
+            available_cash = Decimal(str(payload["available_cash"]))
+
+        valuation_ts = None
+        if "valuation_timestamp" in payload:
+            raw_ts = payload["valuation_timestamp"]
+            if isinstance(raw_ts, str):
+                valuation_ts = datetime.fromisoformat(raw_ts)
+            elif isinstance(raw_ts, datetime):
+                valuation_ts = raw_ts
+
         req = AllocationRequest(
             agent_id=state["agent_id"],
             symbol=str(payload.get("symbol", "UNKNOWN")),
@@ -150,6 +210,8 @@ def financial_check_node(state: WorkflowRunState) -> dict[str, Any]:
             portfolio_nav=Decimal(str(payload.get("portfolio_nav", 1_000_000))),
             current_sector_exposure_pct=Decimal(str(payload.get("sector_exposure_pct", 0))),
             current_leverage=Decimal(str(payload.get("leverage", "1.00"))),
+            available_cash=available_cash,
+            valuation_timestamp=valuation_ts,
         )
         result = check_limits(req)
         violations = [v.message for v in result.violations]
@@ -250,6 +312,9 @@ def human_gate_node(state: WorkflowRunState) -> dict[str, Any]:
     wid = state["workflow_id"]
     log.info("human_gate_waiting", workflow_id=wid)
 
+    # T-014: Record when approval was requested for TTL enforcement
+    requested_at = datetime.now(timezone.utc).isoformat()
+
     chain = _chain(wid)
     entry = chain.append(
         actor="agentguard.human_gate",
@@ -258,6 +323,7 @@ def human_gate_node(state: WorkflowRunState) -> dict[str, Any]:
             "action": state["action"],
             "policy_decision": str(state.get("policy_decision")),
             "research_summary": (state.get("research_summary") or "")[:200],
+            "requested_at": requested_at,
         },
     )
 
@@ -269,11 +335,20 @@ def human_gate_node(state: WorkflowRunState) -> dict[str, Any]:
         "policy_violations": state.get("policy_violations", []),
         "financial_violations": state.get("financial_violations", []),
         "prompt": "Review and approve or reject this allocation.",
+        "requested_at": requested_at,
     })
 
     approved: bool = approval.get("approved", False)
     reviewer_id: str = approval.get("reviewer_id", "unknown")
     reason: str | None = approval.get("reason")
+
+    # T-014: Reject if the approval TTL has expired (default 60 min)
+    ttl_seconds = approval.get("ttl_seconds", 3600)
+    elapsed = (datetime.now(timezone.utc) - datetime.fromisoformat(requested_at)).total_seconds()
+    if elapsed > ttl_seconds:
+        approved = False
+        reason = f"Approval TTL expired: {int(elapsed)}s elapsed, limit {ttl_seconds}s"
+        log.warning("approval_ttl_expired", workflow_id=wid, elapsed=elapsed)
 
     resume_entry = chain.append(
         actor=reviewer_id,
@@ -285,6 +360,7 @@ def human_gate_node(state: WorkflowRunState) -> dict[str, Any]:
         "human_approved": approved,
         "reviewer_id": reviewer_id,
         "reviewer_reason": reason,
+        "approval_requested_at": requested_at,
         "status": WorkflowStatus.APPROVED if approved else WorkflowStatus.REJECTED,
         "audit_entries": state["audit_entries"] + [entry.entry_hash, resume_entry.entry_hash],
         "audit_chain_tip": resume_entry.entry_hash,

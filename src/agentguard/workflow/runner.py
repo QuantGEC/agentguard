@@ -11,6 +11,7 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.types import Command
 
 from agentguard.core.models import WorkflowStatus
+from agentguard.workflow import budget as budget_tracker
 from agentguard.workflow.graph import CHECKPOINT_DB, build_graph
 from agentguard.workflow.state import WorkflowRunState
 
@@ -52,10 +53,19 @@ class WorkflowRunner:
         agent_id: str,
         action: str,
         payload: dict[str, Any],
+        estimated_cost_usd: float = 0.0,
     ) -> WorkflowRunState:
         """Start a new workflow. Returns state after first run (may be interrupted at human_gate)."""
         if self._graph is None:
             raise RuntimeError("WorkflowRunner not started — call await runner.start() first")
+
+        # T-028: Budget enforcement — block before graph execution
+        if estimated_cost_usd > 0 and budget_tracker.would_exceed(agent_id, estimated_cost_usd):
+            remaining = budget_tracker.get_remaining(agent_id)
+            raise RuntimeError(
+                f"Budget exceeded for agent '{agent_id}': "
+                f"estimated ${estimated_cost_usd:.2f}, remaining ${remaining:.2f}"
+            )
 
         initial: WorkflowRunState = {
             "workflow_id": str(workflow_id),
@@ -74,11 +84,20 @@ class WorkflowRunner:
             "reviewer_reason": None,
             "audit_entries": [],
             "audit_chain_tip": "0" * 64,
+            "payload_hash": None,
+            "approval_requested_at": None,
             "status": WorkflowStatus.PENDING,
             "error": None,
         }
 
         config = {"configurable": {"thread_id": str(workflow_id)}}
+
+        # T-022: Idempotency guard — if this workflow already exists, return existing state
+        existing = await self._graph.aget_state(config)
+        if existing is not None and existing.values:
+            log.info("workflow_already_exists_returning_checkpoint", workflow_id=str(workflow_id))
+            return existing.values  # type: ignore[return-value]
+
         result = await self._graph.ainvoke(initial, config=config)
         return result  # type: ignore[return-value]
 
