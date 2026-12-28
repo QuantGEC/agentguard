@@ -55,7 +55,15 @@ addopts = "--cov=src/agentguard --cov-report=term-missing --cov-fail-under=80"
 
 [tool.coverage.run]
 source = ["src/agentguard"]
-omit = ["*/tests/*", "*/__pycache__/*"]
+omit = [
+    "*/tests/*",
+    "*/__pycache__/*",
+    # Benchmark runner and fixture data — integration-only, not unit-testable
+    "*/eval/run_benchmark.py",
+    "*/eval/fixtures/*",
+    # Streamlit dashboard — requires running UI context, not unit-testable
+    "*/dashboard/*",
+]
 
 [tool.mypy]
 strict = true

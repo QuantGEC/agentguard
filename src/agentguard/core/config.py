@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import secrets
+
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,6 +26,11 @@ class Settings(BaseSettings):
 
     # Audit
     audit_db: str = "sqlite+aiosqlite:///agentguard_audit.db"
+
+    # JWT authentication — override AGENTGUARD_JWT_SIGNING_KEY in production
+    jwt_signing_key: str = Field(default_factory=lambda: secrets.token_hex(32))
+    jwt_algorithm: str = "HS256"
+    jwt_default_ttl_minutes: int = 60
 
     @property
     def database_url(self) -> str:

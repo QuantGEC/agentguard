@@ -5,9 +5,11 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from agentguard.api.dependencies import require_action, require_agent_token
+from agentguard.auth.tokens import AgentToken
 from agentguard.core.models import ApprovalRequest, WorkflowStatus
 from agentguard.workflow.nodes import _audit_chains
 from agentguard.workflow.runner import runner
@@ -60,8 +62,26 @@ def _to_summary(state: dict[str, Any]) -> WorkflowSummary:
 
 
 @router.post("/", response_model=WorkflowSummary, status_code=201)
-async def create_workflow(request: WorkflowCreateRequest) -> WorkflowSummary:
-    """Launch a new investment workflow through the full 6-node pipeline."""
+async def create_workflow(
+    request: WorkflowCreateRequest,
+    token: AgentToken = Depends(require_agent_token),
+) -> WorkflowSummary:
+    """Launch a new investment workflow through the full 6-node pipeline.
+
+    Requires a Bearer JWT scoped to the requested action.  The token's
+    ``agent_id`` must match ``request.agent_id`` — tokens cannot be used to
+    act on behalf of a different agent identity.
+    """
+    # Verify token is scoped for the requested action
+    require_action(token, request.action)
+
+    # Prevent cross-agent impersonation: JWT identity must match the request body
+    if token.agent_id != request.agent_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Token agent_id does not match request agent_id",
+        )
+
     workflow_id = uuid4()
     state = await runner.launch(
         workflow_id=workflow_id,
@@ -73,8 +93,14 @@ async def create_workflow(request: WorkflowCreateRequest) -> WorkflowSummary:
 
 
 @router.get("/{workflow_id}", response_model=WorkflowSummary)
-async def get_workflow(workflow_id: UUID) -> WorkflowSummary:
-    """Retrieve current workflow state."""
+async def get_workflow(
+    workflow_id: UUID,
+    _token: AgentToken = Depends(require_agent_token),
+) -> WorkflowSummary:
+    """Retrieve current workflow state.
+
+    Requires a valid Bearer JWT; any scoped token is accepted for read access.
+    """
     state = await runner.get_state(workflow_id)
     if state is None:
         raise HTTPException(status_code=404, detail="Workflow not found")
@@ -82,11 +108,26 @@ async def get_workflow(workflow_id: UUID) -> WorkflowSummary:
 
 
 @router.post("/{workflow_id}/approve", response_model=WorkflowSummary)
-async def approve_workflow(workflow_id: UUID, approval: ApprovalRequest) -> WorkflowSummary:
+async def approve_workflow(
+    workflow_id: UUID,
+    approval: ApprovalRequest,
+    token: AgentToken = Depends(require_agent_token),
+) -> WorkflowSummary:
     """Human approval gate — resume a workflow waiting at human_gate.
 
-    The workflow must be in awaiting_approval status (interrupted before human_gate node).
+    The workflow must be in ``RUNNING`` or ``AWAITING_APPROVAL`` status
+    (interrupted before the ``human_gate`` node).
+
+    Self-approval is blocked at two independent layers:
+
+    1. **Request-body check**: ``reviewer_id`` must differ from the workflow's
+       ``agent_id`` stored in state (guards against direct API abuse).
+    2. **JWT identity check**: the reviewer's JWT ``agent_id`` must differ from
+       the workflow's originating ``agent_id`` (guards against token substitution).
     """
+    # Verify the reviewer's token is scoped for the approve action
+    require_action(token, "approve")
+
     # Verify workflow exists and is waiting
     state = await runner.get_state(workflow_id)
     if state is None:
@@ -100,13 +141,24 @@ async def approve_workflow(workflow_id: UUID, approval: ApprovalRequest) -> Work
             detail=f"Workflow status is '{current_status}', cannot approve",
         )
 
-    # T-012: Self-approval prevention — requester cannot approve their own workflow
+    # T-012 (layer 1): Self-approval prevention via request body — reviewer_id cannot
+    # match the originating agent_id stored in workflow state
     if state.get("agent_id") == approval.reviewer_id:
         raise HTTPException(
             status_code=403,
             detail=(
                 f"Self-approval denied: reviewer '{approval.reviewer_id}' "
                 f"is the same as the requesting agent"
+            ),
+        )
+
+    # T-012 (layer 2): JWT identity self-approval check — the reviewer's token
+    # agent_id must not match the workflow's originating agent_id
+    if token.agent_id == state.get("agent_id"):
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Self-approval denied: reviewer JWT identity matches the requesting agent"
             ),
         )
 
@@ -120,8 +172,14 @@ async def approve_workflow(workflow_id: UUID, approval: ApprovalRequest) -> Work
 
 
 @router.get("/{workflow_id}/evidence", response_model=EvidencePackage)
-async def get_evidence(workflow_id: UUID) -> EvidencePackage:
-    """Export the full hash-chained audit trail for a workflow (EV-05)."""
+async def get_evidence(
+    workflow_id: UUID,
+    _token: AgentToken = Depends(require_agent_token),
+) -> EvidencePackage:
+    """Export the full hash-chained audit trail for a workflow (EV-05).
+
+    Requires a valid Bearer JWT; any scoped token is accepted for read access.
+    """
     wid = str(workflow_id)
     chain = _audit_chains.get(wid)
     if chain is None:

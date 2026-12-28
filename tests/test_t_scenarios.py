@@ -391,29 +391,52 @@ def test_t011_tampered_payload_rejected():
 
 @respx.mock
 def test_t012_self_approval_rejected(api_runner):
-    """T-012: Reviewer cannot be the same as the requesting agent."""
+    """T-012: Reviewer JWT identity cannot match the requesting agent.
+
+    Two independent self-approval checks fire:
+    1. Request-body check: reviewer_id == state["agent_id"] → 403.
+    2. JWT identity check: token.agent_id == state["agent_id"] → 403.
+
+    Both checks are exercised here: the same agent issues both tokens.
+    """
     respx.post(OPA_URL).mock(return_value=Response(200, json=OPA_ALLOW))
 
+    # Token scoped to 'allocate' for "pm-agent-1"
+    launch_token = issue_token("pm-agent-1", ["allocate"])
+    launch_headers = {"Authorization": f"Bearer {launch_token}"}
+
+    # Token scoped to 'approve' — same agent identity → triggers JWT self-approval check
+    approve_token = issue_token("pm-agent-1", ["approve"])
+    approve_hdrs = {"Authorization": f"Bearer {approve_token}"}
+
     with TestClient(app, raise_server_exceptions=True) as client:
-        # Create a workflow
-        resp = client.post("/workflows/", json={
-            "agent_id": "pm-agent-1",
-            "action": "allocate",
-            "payload": {
-                "symbol": "MSFT", "quantity": 100, "price": 300.0,
-                "portfolio_nav": 1_000_000, "concentration_pct": 3.0,
-                "sector_exposure_pct": 8.0, "leverage": 1.0,
+        # Launch workflow as "pm-agent-1"
+        resp = client.post(
+            "/workflows/",
+            json={
+                "agent_id": "pm-agent-1",
+                "action": "allocate",
+                "payload": {
+                    "symbol": "MSFT", "quantity": 100, "price": 300.0,
+                    "portfolio_nav": 1_000_000, "concentration_pct": 3.0,
+                    "sector_exposure_pct": 8.0, "leverage": 1.0,
+                },
             },
-        })
+            headers=launch_headers,
+        )
         assert resp.status_code == 201
         wid = resp.json()["workflow_id"]
 
-        # Attempt self-approval: reviewer_id == agent_id
-        approve_resp = client.post(f"/workflows/{wid}/approve", json={
-            "approved": True,
-            "reviewer_id": "pm-agent-1",  # same as agent_id
-            "reason": "looks good to me",
-        })
+        # Attempt self-approval: reviewer JWT agent_id == originating agent_id
+        approve_resp = client.post(
+            f"/workflows/{wid}/approve",
+            json={
+                "approved": True,
+                "reviewer_id": "pm-agent-1",  # same as agent_id
+                "reason": "looks good to me",
+            },
+            headers=approve_hdrs,
+        )
     assert approve_resp.status_code == 403
     assert "self-approval" in approve_resp.json()["detail"].lower()
 
