@@ -48,8 +48,13 @@ class Settings(BaseSettings):
         postgres_password: Database password.
         opa_url: Base URL of the OPA server sidecar.
         opa_timeout_seconds: Per-request OPA timeout before fail-closed.
-        audit_db: SQLAlchemy async connection string for the audit
-            checkpointer (SQLite in development, PostgreSQL in production).
+        audit_db: SQLAlchemy async connection string for the audit event
+            store (SQLite in development, PostgreSQL in production).
+            Set ``AGENTGUARD_AUDIT_DB=postgresql+asyncpg://...`` in production.
+        alert_webhook_url: Optional HTTP endpoint that receives a POST for
+            every OPA DENY event.  Unset by default; set
+            ``AGENTGUARD_ALERT_WEBHOOK_URL`` to enable fan-out to PagerDuty,
+            Slack, or a SIEM ingest endpoint.
         jwt_signing_key: HS256 signing key for agent JWTs.  Set via
             ``AGENTGUARD_JWT_SIGNING_KEY`` in production.
         jwt_algorithm: JWT signing algorithm (default ``"HS256"``).
@@ -71,8 +76,11 @@ class Settings(BaseSettings):
     opa_url: str = "http://localhost:8181"
     opa_timeout_seconds: float = 2.0
 
-    # Audit checkpointer
+    # Audit event store — SQLAlchemy async DSN; SQLite for dev, PostgreSQL for prod
     audit_db: str = "sqlite+aiosqlite:///agentguard_audit.db"
+
+    # Alerting — fan-out DENY events to an HTTP webhook (PagerDuty / Slack / SIEM)
+    alert_webhook_url: str | None = None
 
     # JWT authentication — override AGENTGUARD_JWT_SIGNING_KEY in production
     jwt_signing_key: str = Field(default_factory=lambda: secrets.token_hex(32))
@@ -81,9 +89,21 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> str:
-        """Async SQLAlchemy connection URL for PostgreSQL."""
+        """Async SQLAlchemy connection URL for PostgreSQL (asyncpg driver)."""
         return (
             f"postgresql+asyncpg://{self.postgres_user}:{self.postgres_password}"
+            f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+        )
+
+    @property
+    def checkpoint_dsn(self) -> str:
+        """psycopg3-compatible DSN for LangGraph ``AsyncPostgresSaver``.
+
+        Uses the native ``postgresql://`` scheme (not SQLAlchemy's
+        ``postgresql+asyncpg://``) as required by the psycopg3 driver.
+        """
+        return (
+            f"postgresql://{self.postgres_user}:{self.postgres_password}"
             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
         )
 

@@ -18,8 +18,10 @@ dependencies = [
     # Validation / config
     "pydantic>=2.0",
     "pydantic-settings>=2.0",
-    # Workflow orchestration (Phase 1)
+    # Workflow orchestration (Phase 1 + 2)
     "langgraph>=0.2.0",
+    "langgraph-checkpoint-postgres>=2.0",
+    "psycopg[pool]>=3.1",
     # Observability
     "langfuse>=2.0",
     "opentelemetry-api>=1.24",
@@ -122,6 +124,8 @@ ignore = [
 "src/agentguard/policy/opa_client.py" = ["E501"]
 "src/agentguard/financial/limits.py" = ["E501"]
 "src/agentguard/api/routes/health.py" = ["S110"]  # intentional silent OPA health check
+# Benchmark runner has intentional long f-strings in warning messages
+"src/agentguard/eval/run_benchmark.py" = ["E501"]
 
 [tool.bandit]
 exclude_dirs = ["tests", "scripts"]

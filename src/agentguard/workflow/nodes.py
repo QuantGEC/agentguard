@@ -1,9 +1,27 @@
 """LangGraph node implementations for the AgentGuard investment workflow.
 
-Node order:
+Node order::
+
   intake → research_agent → financial_check → policy_check → human_gate → audit_close
 
-Each node receives the full WorkflowRunState, mutates a subset, returns the update.
+Each node receives the full :class:`~agentguard.workflow.state.WorkflowRunState`,
+processes a subset of fields, and returns a dict of updates that LangGraph
+merges back into the state.
+
+Audit persistence
+-----------------
+Every node appends to an in-process :class:`~agentguard.audit.chain.AuditChain`.
+At ``audit_close``, the full chain is batch-persisted to the configured
+:class:`~agentguard.audit.pg_store.PgAuditStore` (SQLite in development,
+PostgreSQL in production).  Call :func:`configure_audit_store` once at app
+startup to wire the store; if it is never called, audit entries are still
+recorded in memory and logged — they just won't be durable across restarts.
+
+Violation alerting
+------------------
+Every OPA DENY event calls :func:`~agentguard.alerts.violation.emit_violation_alert`
+(synchronous structlog emit) and, when ``AGENTGUARD_ALERT_WEBHOOK_URL`` is set,
+:func:`~agentguard.alerts.violation.dispatch_violation_webhook` (async HTTP POST).
 """
 
 from __future__ import annotations
@@ -19,8 +37,10 @@ from typing import Any
 import structlog
 from langgraph.types import interrupt
 
-from agentguard.alerts.violation import emit_violation_alert
+from agentguard.alerts.violation import dispatch_violation_webhook, emit_violation_alert
 from agentguard.audit.chain import AuditChain
+from agentguard.audit.pg_store import PgAuditStore
+from agentguard.core.config import settings
 from agentguard.core.models import PolicyCheckRequest, PolicyDecision, WorkflowStatus
 from agentguard.financial.limits import AllocationRequest, check_limits
 from agentguard.observability.metrics import (
@@ -35,15 +55,38 @@ from agentguard.workflow.state import WorkflowRunState
 
 log = structlog.get_logger(__name__)
 
-# Module-level singletons — injected at startup
+# ---------------------------------------------------------------------------
+# Module-level singletons — injected at startup via configure_* helpers
+# ---------------------------------------------------------------------------
+
+#: OPA policy client — shared across all node invocations.
 _opa_client: OPAClient = OPAClient()
 
-# Per-workflow audit chains — keyed by workflow_id
-# In Phase 2 these move to PostgreSQL append-only tables
+#: Audit event store — set by :func:`configure_audit_store` during app startup.
+#: ``None`` until configured; audit entries are still recorded in memory when
+#: unset but will not survive process restarts.
+_pg_store: PgAuditStore | None = None
+
+# Per-workflow in-memory audit chains — keyed by workflow_id string.
 _audit_chains: dict[str, AuditChain] = {}
 
 
+def configure_audit_store(store: PgAuditStore) -> None:
+    """Inject the audit event store for durable chain persistence.
+
+    Call once from the application lifespan (after :meth:`PgAuditStore.initialize`)
+    before serving any requests.  Idempotent — safe to call multiple times
+    (e.g. in test setUp).
+
+    Args:
+        store: An initialised :class:`~agentguard.audit.pg_store.PgAuditStore`.
+    """
+    global _pg_store
+    _pg_store = store
+
+
 def _chain(workflow_id: str) -> AuditChain:
+    """Return (or create) the in-memory audit chain for *workflow_id*."""
     if workflow_id not in _audit_chains:
         _audit_chains[workflow_id] = AuditChain()
     return _audit_chains[workflow_id]
@@ -156,8 +199,6 @@ def _run_research(agent_id: str, action: str, payload: dict[str, Any]) -> str:
     """Run research via Anthropic Claude, falling back to a deterministic mock."""
     try:
         import anthropic
-
-        from agentguard.core.config import settings
 
         api_key = getattr(settings, "anthropic_api_key", None)
         if not api_key:
@@ -293,7 +334,7 @@ async def policy_check_node(state: WorkflowRunState) -> dict[str, Any]:
 
     # Emit structured alert on every DENY (FR-025, FR-026)
     if response.decision == PolicyDecision.DENY:
-        emit_violation_alert(
+        alert = emit_violation_alert(
             workflow_id=wid,
             agent_id=state["agent_id"],
             action=state["action"],
@@ -301,6 +342,10 @@ async def policy_check_node(state: WorkflowRunState) -> dict[str, Any]:
             policy_path=response.policy_path,
             opa_input=opa_input.payload,
         )
+        # Fan-out to external webhook when AGENTGUARD_ALERT_WEBHOOK_URL is set.
+        # Best-effort: failures are logged but never propagate to the caller.
+        if settings.alert_webhook_url:
+            await dispatch_violation_webhook(alert, settings.alert_webhook_url)
 
     return {
         "policy_decision": response.decision,
@@ -388,8 +433,25 @@ def human_gate_node(state: WorkflowRunState) -> dict[str, Any]:
 # Node 6: audit_close
 # ---------------------------------------------------------------------------
 
-def audit_close_node(state: WorkflowRunState) -> dict[str, Any]:
-    """Finalise the workflow and seal the audit chain."""
+async def audit_close_node(state: WorkflowRunState) -> dict[str, Any]:
+    """Finalise the workflow, seal the audit chain, and persist all entries.
+
+    This is the terminal node for every execution path.  It:
+
+    1. Determines the final :class:`~agentguard.core.models.WorkflowStatus`
+       from upstream node decisions.
+    2. Appends the closing ``audit_close`` entry to the in-memory chain.
+    3. Verifies the full hash chain end-to-end.
+    4. Batch-persists every chain entry to the configured
+       :class:`~agentguard.audit.pg_store.PgAuditStore` (if one is wired up).
+       This is the durable write — entries are idempotent (``ON CONFLICT DO NOTHING``).
+
+    Args:
+        state: Current :class:`~agentguard.workflow.state.WorkflowRunState`.
+
+    Returns:
+        Dict update with ``status``, ``audit_entries``, and ``audit_chain_tip``.
+    """
     wid = state["workflow_id"]
 
     # Determine final status from upstream decisions
@@ -416,6 +478,17 @@ def audit_close_node(state: WorkflowRunState) -> dict[str, Any]:
             "chain_valid": chain_valid,
         },
     )
+
+    # Batch-persist the full chain to the durable store.
+    # Uses ON CONFLICT DO NOTHING so re-runs are safe.
+    # Wrapped in a broad except so that a store outage never blocks workflow close.
+    if _pg_store is not None:
+        try:
+            for entry in chain._entries:
+                await _pg_store.persist(wid, entry)
+            log.info("audit_chain_persisted", workflow_id=wid, entries=len(chain))
+        except Exception as exc:
+            log.warning("audit_chain_persist_failed", workflow_id=wid, error=str(exc))
 
     log.info(
         "workflow_closed",

@@ -1,21 +1,25 @@
 """AgentGuard LangGraph workflow graph.
 
-Assembles the 6-node investment workflow with SQLite-backed durable state
-(swap to AsyncPostgresSaver for production).
+Assembles the 6-node investment workflow with durable checkpointed state.
+The checkpointer backend is selected at runtime by
+:func:`agentguard.workflow.runner._make_checkpointer_cm`:
 
-Graph structure:
+* Development / CI — ``AsyncSqliteSaver`` (local file, no external deps)
+* Production      — ``AsyncPostgresSaver`` (PostgreSQL, multi-replica safe)
+
+Graph structure::
+
   intake → research_agent → financial_check
-      ↓ (violations)              ↓ (clean)
-  audit_close ←── policy_check
-                      ↓ (DENY)        ↓ (ALLOW)
-                  audit_close      human_gate
-                                       ↓
-                                   audit_close
+                                  ↓ (clean)       ↓ (violations)
+                            policy_check  →   audit_close
+                                  ↓ (ALLOW)
+                             human_gate
+                                  ↓
+                             audit_close
 """
 
 from __future__ import annotations
 
-from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph import END, START, StateGraph
 
 from agentguard.workflow.nodes import (
@@ -30,12 +34,27 @@ from agentguard.workflow.nodes import (
 )
 from agentguard.workflow.state import WorkflowRunState
 
-# SQLite path for dev checkpointing (Phase 2: swap to AsyncPostgresSaver)
+#: Default SQLite checkpoint file used in development and CI.
 CHECKPOINT_DB = "agentguard_checkpoints.db"
 
 
 def build_graph() -> StateGraph:
-    """Construct the StateGraph (not compiled — caller must compile with checkpointer)."""
+    """Construct and return an *uncompiled* :class:`~langgraph.graph.StateGraph`.
+
+    The graph must be compiled with a checkpointer before use::
+
+        graph = build_graph().compile(
+            checkpointer=checkpointer,
+            interrupt_before=["human_gate"],
+        )
+
+    Callers should use :class:`~agentguard.workflow.runner.WorkflowRunner`
+    rather than compiling the graph directly — the runner manages the full
+    checkpointer lifecycle.
+
+    Returns:
+        An uncompiled ``StateGraph[WorkflowRunState]``.
+    """
     g = StateGraph(WorkflowRunState)
 
     g.add_node("intake", intake_node)
@@ -68,8 +87,23 @@ def build_graph() -> StateGraph:
 
 
 async def get_compiled_graph():
-    """Return a compiled graph with SQLite checkpointer (async context manager)."""
-    async with AsyncSqliteSaver.from_conn_string(CHECKPOINT_DB) as checkpointer:
+    """Async generator that yields ``(graph, checkpointer)`` for standalone use.
+
+    Uses the same environment-aware checkpointer as :class:`WorkflowRunner`.
+    Intended for scripts, notebooks, and integration tests that need direct
+    graph access without the full application stack.
+
+    Yields:
+        Tuple of ``(compiled_graph, checkpointer)`` inside an async context.
+
+    Example::
+
+        async for graph, _ in get_compiled_graph():
+            result = await graph.ainvoke(initial_state, config=config)
+    """
+    from agentguard.workflow.runner import _make_checkpointer_cm
+
+    async with _make_checkpointer_cm(CHECKPOINT_DB) as checkpointer:
         graph = build_graph().compile(
             checkpointer=checkpointer,
             interrupt_before=["human_gate"],

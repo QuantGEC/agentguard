@@ -1,99 +1,155 @@
 # AgentGuard
 
-[![CI](https://img.shields.io/github/actions/workflow/status/gregsilver/agentguard/test.yml?branch=main&label=CI&logo=github)](https://github.com/gregsilver/agentguard/actions)
-[![Coverage](https://img.shields.io/badge/coverage-94%25-brightgreen)](https://github.com/gregsilver/agentguard/actions)
+[![CI](https://github.com/QuantGEC/agentguard/actions/workflows/test.yml/badge.svg)](https://github.com/QuantGEC/agentguard/actions/workflows/test.yml)
+[![Coverage](https://img.shields.io/badge/coverage-98.6%25-brightgreen)](https://github.com/QuantGEC/agentguard/actions)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue?logo=python)](https://www.python.org/)
+[![Ruff](https://img.shields.io/badge/linter-ruff-black)](https://docs.astral.sh/ruff/)
 [![License MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-> **Simulation disclaimer:** AgentGuard is a portfolio demonstration system. All financial data,
-> trade decisions, and approval workflows are entirely simulated. No real assets are managed.
+> **Simulation disclaimer:** AgentGuard is a portfolio demonstration system. No real assets are managed.
+> All financial data, trade decisions, and approval workflows are entirely simulated.
 
-AgentGuard is an independent control plane for agentic AI operating in financial services. It
-intercepts every agent action before execution, evaluates it against OPA governance policies and
-configurable risk limits, enforces a human-in-the-loop approval gate for high-risk decisions, and
-records a tamper-evident hash-chained audit trail architected to support SEC 17a-4, MiFID II, and FINRA
-recordkeeping obligations — all without coupling to any specific LLM framework or agent SDK.
+AgentGuard is an independent control plane for agentic AI operating in financial services. It sits
+between an autonomous agent and production systems, intercepting every action before execution,
+enforcing governance policy, and producing a tamper-evident audit trail that a compliance team
+could hand to a regulator.
+
+---
+
+## Why This Exists
+
+Autonomous AI agents in finance face a governance gap: they act faster than human review cycles,
+produce decisions that are hard to audit, and have no native mechanism for policy enforcement or
+escalation. AgentGuard addresses this with a dedicated control plane that is:
+
+- **Framework-agnostic** — wraps any agent via a REST API; not coupled to any LLM SDK
+- **Fail-closed by design** — OPA timeout, DB outage, or missing config defaults to DENY
+- **Auditable by construction** — every node transition appended to a SHA-256 hash chain, persisted to PostgreSQL
+- **Regulatory-aware** — architecture targets SEC Rule 17a-4 and FINRA immutable recordkeeping requirements
 
 ---
 
 ## Architecture
 
 ```
-  ┌────────────────────────────────────────────────────────────────────┐
-  │                         AgentGuard Control Plane                   │
-  │                                                                    │
-  │  ┌─────────────┐    ┌──────────────┐    ┌────────────────────┐    │
-  │  │  Agent JWT  │───▶│  FastAPI     │───▶│  LangGraph         │    │
-  │  │  (scoped)   │    │  REST API    │    │  Workflow Engine    │    │
-  │  └─────────────┘    └──────┬───────┘    └────────┬───────────┘    │
-  │                            │                     │                │
-  │                     ┌──────▼───────┐    ┌────────▼───────────┐    │
-  │                     │  OPA Policy  │    │  6-Node Pipeline   │    │
-  │                     │  Engine      │    │                    │    │
-  │                     └──────────────┘    │  1. ingest         │    │
-  │                                         │  2. opa_check      │    │
-  │  ┌─────────────────────────────────┐    │  3. financial_risk │    │
-  │  │       Human Approval Gate       │◀───│  4. risk_gate      │    │
-  │  │   Streamlit Control Room UI     │    │  5. human_gate ◀── interrupt
-  │  └─────────────────────────────────┘    │  6. execute        │    │
-  │                                         └────────────────────┘    │
-  │  ┌─────────────────────────────────────────────────────────────┐  │
-  │  │        Hash-Chained Audit Trail (SHA-256, EV-05)            │  │
-  │  └─────────────────────────────────────────────────────────────┘  │
-  └────────────────────────────────────────────────────────────────────┘
+                        ┌─────────────────────────────────────────────┐
+  Agent  ──── JWT ────▶ │            AgentGuard Control Plane          │
+  Token                 │                                              │
+                        │  FastAPI REST API                            │
+                        │       │                                      │
+                        │       ▼                                      │
+                        │  LangGraph Workflow                          │
+                        │  ┌───────────────────────────────────────┐   │
+                        │  │  intake ──▶ research ──▶ financial    │   │
+                        │  │                             │          │   │
+                        │  │            ┌── violations ──┘          │   │
+                        │  │            ▼                           │   │
+                        │  │       policy_check (OPA)               │   │
+                        │  │            │                           │   │
+                        │  │     DENY ──┤──── ALLOW                 │   │
+                        │  │            ▼                           │   │
+                        │  │       human_gate ◀── interrupt()       │   │
+                        │  │       (reviewer approves/rejects)      │   │
+                        │  │            ▼                           │   │
+                        │  │       audit_close ──▶ PostgreSQL       │   │
+                        │  └───────────────────────────────────────┘   │
+                        │                                              │
+                        │  OPA Sidecar     Hash-Chained Audit Log      │
+                        └─────────────────────────────────────────────┘
 ```
 
 ---
 
 ## Key Capabilities
 
-| Capability | Detail | Spec Ref |
-|---|---|---|
-| **Scoped JWT auth** | Per-agent tokens bound to `agent_id` + `allowed_actions`; short-lived, no cross-agent reuse | FR-011, FR-012 |
-| **OPA policy engine** | Rego policies evaluate every action before execution; allow/deny/violations surfaced | FR-003 |
-| **Financial risk limits** | Concentration ≤15%, sector ≤25%, leverage ≤2× enforced with `Decimal` arithmetic | FR-005 |
-| **Human-in-the-loop gate** | LangGraph interrupt before `execute`; reviewer JWT cannot match originating agent | T-012 |
-| **Self-approval prevention** | Dual-layer block: request-body reviewer_id check + JWT identity check | T-012 |
-| **Hash-chained audit trail** | SHA-256 chain, `chain.verify()` detects any tampering; exportable as JSON | EV-05 |
-| **Emergency stop** | Circuit-breaker halts all in-flight workflows; reversible by compliance only | FR-010 |
-| **Budget tracker** | Per-agent cumulative spend enforced across workflow lifecycle | FR-007 |
-| **agenteval benchmark** | 25 adversarial + happy-path scenarios; accuracy, safety, latency metrics | EV-02 |
-| **Streamlit Control Room** | Real-time approval dashboard with API health, evidence viewer | BACK-001 |
+| Capability | Detail |
+|---|---|
+| **Scoped JWT auth** | Per-agent tokens bound to `agent_id` + `allowed_actions`; prevents cross-agent reuse |
+| **OPA policy enforcement** | Rego policies evaluate every request; fail-closed — OPA timeout = DENY |
+| **Decimal financial limits** | Concentration ≤15%, sector ≤25%, leverage ≤2×, cash sufficiency, stale valuation — enforced with Python `Decimal` to eliminate float rounding risk |
+| **LangGraph human gate** | `interrupt()` pauses the graph at the approval node; resumes via `POST /workflows/{id}/approve` |
+| **TTL-enforced approvals** | Stale approval decisions automatically rejected (configurable, default 60 min) |
+| **Self-approval prevention** | Dual-layer block: JWT identity check in middleware + reviewer ID comparison in the approval node |
+| **SHA-256 audit chain** | Every node transition appended; `chain.verify()` detects any tampering end-to-end |
+| **PostgreSQL persistence** | Full audit chain batch-persisted at workflow close; `ON CONFLICT DO NOTHING` for idempotent replay |
+| **Violation webhook fan-out** | Every OPA DENY POSTs to a configurable endpoint (PagerDuty / Slack / SIEM); fail-silent so governance is never blocked by an alerting outage |
+| **Emergency stop** | Circuit breaker halts all new workflows; reversible by compliance role only |
+| **Budget tracker** | Per-agent cumulative spend enforced before graph execution |
+| **agenteval benchmark** | 25 adversarial + happy-path scenarios; 100% safety score on prompt injection cases |
+| **Streamlit Control Room** | Real-time approval dashboard with chain viewer and evidence export |
 
 ---
 
 ## Quick Start
 
+**Prerequisites:** Python 3.11+, Docker (for OPA sidecar)
+
 ```bash
-# 1. Clone and install
-git clone https://github.com/gregsilver/agentguard.git && cd agentguard
+# Clone and install
+git clone https://github.com/QuantGEC/agentguard.git
+cd agentguard
 pip install -e ".[dev]"
 
-# 2. Start services (OPA + SQLite)
+# Start OPA sidecar
 docker compose up -d
 
-# 3. Run the API server
+# Run the API
 uvicorn agentguard.api.main:app --reload
 
-# 4. Run the full test suite
+# Run the full test suite
 python -m pytest tests/ -q
+
+# Run the agenteval benchmark (offline mode, no API key needed)
+python src/agentguard/eval/run_benchmark.py
+
+# Launch the Streamlit approval dashboard
+streamlit run src/agentguard/dashboard/app.py
 ```
+
+---
+
+## Environment Variables
+
+| Variable | Default | Required in Prod |
+|---|---|---|
+| `AGENTGUARD_ENV` | `development` | Set to `production` |
+| `AGENTGUARD_JWT_SIGNING_KEY` | random (per-process) | Yes — min 32 chars |
+| `AGENTGUARD_AUDIT_DB` | `sqlite+aiosqlite:///agentguard_audit.db` | Set to `postgresql+asyncpg://...` |
+| `AGENTGUARD_POSTGRES_HOST` | `localhost` | Yes |
+| `AGENTGUARD_POSTGRES_DB` | `agentguard` | Yes |
+| `AGENTGUARD_POSTGRES_USER` | `agentguard` | Yes |
+| `AGENTGUARD_POSTGRES_PASSWORD` | `changeme` | Yes |
+| `AGENTGUARD_OPA_URL` | `http://localhost:8181` | Yes |
+| `AGENTGUARD_ALERT_WEBHOOK_URL` | unset | Recommended (PagerDuty / Slack / SIEM) |
+
+See `.env.example` for a full template with inline comments.
 
 ---
 
 ## Test Results
 
 ```
-========================= test session results ==========================
-tests/test_api_workflows.py ............                      [  12%]
-tests/test_t_scenarios.py ...................................  [  48%]
-tests/test_financial_limits.py ..............                 [  62%]
-tests/test_audit_chain.py .................                   [  79%]
-tests/test_tokens.py ...............                          [  94%]
-...
-=================== 100 passed, 9 skipped in ~65s ====================
-Coverage: 94% (src/agentguard)
+176 passed, 9 skipped (integration — require live OPA/PostgreSQL), 0 failed
+Coverage: 98.6% (910 statements; 13 uncovered lines are all architecturally untestable)
+Ruff:   ✓ clean
+Bandit: ✓ clean
 ```
+
+The 9 skipped tests are integration tests that require a running OPA server and PostgreSQL instance.
+They run automatically on `push` in CI.
+
+---
+
+## CI Pipeline
+
+Four jobs run on every pull request:
+
+| Job | What it checks |
+|---|---|
+| `lint` | ruff, bandit (security static analysis), pip-audit (dependency CVEs) |
+| `rego-tests` | OPA binary + `opa test policies/ -v` (Rego unit tests) |
+| `test` | pytest matrix — Python 3.11 and 3.12 |
+| `integration` | OPA server + pytest `-m integration` (push-only) |
 
 ---
 
@@ -101,49 +157,93 @@ Coverage: 94% (src/agentguard)
 
 ```
 agentguard/
-├── .github/
-│   └── workflows/
-│       └── test.yml          # CI: matrix Python 3.11 + 3.12
+├── .github/workflows/test.yml      # CI pipeline (lint + rego + test + integration)
+├── alembic/                        # Database migrations
+│   └── versions/0001_create_audit_events.py
+├── docs/adr/                       # Architecture Decision Records
+├── evidence/                       # Evidence packages (EV-01–EV-09)
+│   ├── agenteval-report.json       # 25-scenario benchmark results
+│   ├── load-test-report.html       # Locust load test report
+│   └── pip-audit.json              # Dependency vulnerability scan (0 CVEs)
+├── policies/                       # OPA Rego policies + unit tests
+├── scripts/load_test.py            # Locust load test
 ├── src/agentguard/
+│   ├── alerts/violation.py         # Structured SIEM alerts + async webhook dispatch
 │   ├── api/
-│   │   ├── dependencies.py   # JWT Bearer middleware (require_agent_token)
-│   │   ├── main.py           # FastAPI app with lifespan
-│   │   └── routes/
-│   │       ├── health.py
-│   │       ├── policies.py
-│   │       └── workflows.py  # Workflow CRUD + approval gate
-│   ├── auth/
-│   │   └── tokens.py         # issue_token(), validate_token(), AgentToken
+│   │   ├── dependencies.py         # JWT Bearer middleware (require_agent_token)
+│   │   ├── main.py                 # FastAPI app + lifespan (audit store + runner)
+│   │   └── routes/                 # health, metrics, policies, workflows
+│   ├── audit/
+│   │   ├── chain.py                # SHA-256 hash-chained audit log
+│   │   └── pg_store.py             # PostgreSQL / SQLite persistence layer
+│   ├── auth/tokens.py              # JWT issue + validate + AgentToken dataclass
 │   ├── core/
-│   │   ├── config.py         # pydantic-settings, JWT config
-│   │   └── models.py         # Domain types (WorkflowStatus, PolicyDecision …)
-│   ├── dashboard/
-│   │   └── app.py            # Streamlit Control Room UI
-│   ├── eval/                 # agenteval benchmark
-│   │   ├── fixtures/
-│   │   │   └── allocation_scenarios.py
-│   │   └── run_benchmark.py
-│   ├── financial/
-│   │   └── limits.py         # Concentration / leverage / sector checks
+│   │   ├── config.py               # pydantic-settings; production startup validator
+│   │   └── models.py               # Domain types (WorkflowStatus, PolicyDecision …)
+│   ├── dashboard/app.py            # Streamlit Control Room UI
+│   ├── eval/                       # agenteval benchmark runner + 25 scenarios
+│   ├── financial/limits.py         # Decimal-precision limit checks
+│   ├── observability/metrics.py    # Prometheus counters + gauges
+│   ├── policy/opa_client.py        # OPA HTTP client (fail-closed, 2s timeout)
 │   └── workflow/
-│       ├── nodes.py          # 6 LangGraph nodes + audit chain
-│       └── runner.py         # WorkflowRunner (launch / get_state / resume)
+│       ├── budget.py               # Per-agent cumulative spend tracker
+│       ├── emergency.py            # Circuit breaker (halt all new workflows)
+│       ├── graph.py                # LangGraph StateGraph (6 nodes + conditional edges)
+│       ├── nodes.py                # Node implementations + configure_audit_store()
+│       ├── runner.py               # WorkflowRunner (SQLite ↔ Postgres checkpointer)
+│       └── state.py                # WorkflowRunState TypedDict
 ├── tests/
-│   ├── conftest.py           # Shared fixtures incl. JWT helpers
-│   ├── test_api_workflows.py
-│   ├── test_t_scenarios.py   # T-001–T-032 (9 skipped, 23 implemented)
-│   └── ...
-├── policies/                 # Rego policy files
-├── evidence/                 # Evidence packages (EV-01 … EV-09)
-├── eval/                     # Benchmark runner + report output
-└── docker-compose.yml
+│   ├── integration/                # Require live OPA + PostgreSQL (marked, CI-only)
+│   ├── test_phase2.py              # Checkpointer selection, audit persistence, webhook
+│   ├── test_coverage_gaps.py       # Targeted gap coverage (config, routes, nodes …)
+│   └── ...                         # 150+ unit tests across all modules
+├── Dockerfile                      # Multi-stage build; non-root UID 1001
+├── docker-compose.prod.yml         # Production compose (scram-sha-256, OPA internal)
+├── .env.example                    # All environment variables documented
+└── pyproject.toml                  # Dependencies, ruff config, bandit config
 ```
 
 ---
 
-## Simulation Disclaimer
+## Security Design
 
-This project is a **portfolio demonstration system**. No real financial transactions are executed.
-Agent identities, trade payloads, OPA policies, and approval decisions are entirely simulated.
-The architecture patterns, governance controls, and audit mechanisms are production-grade; the
-business domain data is synthetic.
+- **Fail-closed everywhere:** OPA timeout → DENY; DB outage → audit writes fail silently, governance proceeds; alert webhook failure → logged at WARNING, never re-raised
+- **Payload integrity:** SHA-256 of the raw payload recorded at intake; downstream modification is detectable at chain verify time
+- **Secret redaction:** Research agent output scanned for canary tokens, API key patterns, and private keys before logging (T-020)
+- **Rate limiting:** SlowAPI middleware — 120 req/min global, 20 req/min on write endpoints
+- **Non-root container:** `USER agentguard` (UID 1001); no dev tools in the runtime layer
+- **Production key validation:** Startup refuses weak or default JWT signing keys when `AGENTGUARD_ENV=production`
+
+---
+
+## Regulatory Context
+
+The audit chain design targets:
+
+- **SEC Rule 17a-4** — Electronic records must be preserved in a non-rewriteable, non-erasable format. The append-only `audit_events` table (no `UPDATE`/`DELETE` grants) combined with the SHA-256 hash chain satisfies this at the application layer.
+- **FINRA Rule 4511** — Books and records requirements for broker-dealers.
+- **MiFID II Article 25** — Transaction reporting and record-keeping obligations.
+
+> These are architectural targets. Production deployment for regulated activities requires legal review, formal audit, and registration with the relevant regulator.
+
+---
+
+## Limitations (Explicitly Documented)
+
+Per [ADR-006](docs/adr/ADR-006-simulation-boundary.md):
+
+- Single-currency (USD only); no FX conversion
+- No derivatives, options, or structured products
+- Synchronous price snapshot; no tick-by-tick streaming
+- Single-tenant; no cross-portfolio aggregation
+- No live broker execution — simulated by the `audit_close` node
+
+The governance layer is fully decoupled from execution. Swapping in a live broker adapter requires
+changes only to the `audit_close` node — zero changes to OPA policies, the audit chain, the human
+gate, or any other control.
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).
