@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -191,7 +191,7 @@ def _render_sidebar() -> None:
         st.subheader("API Status")
         if st.button("🔄 Refresh Status", use_container_width=True):
             _check_api_health()
-            st.session_state.last_refresh = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
+            st.session_state.last_refresh = datetime.now(UTC).strftime("%H:%M:%S UTC")
 
         if st.session_state.api_online:
             st.success("● Online", icon=None)
@@ -552,7 +552,7 @@ def main() -> None:
     # Auto-check API health on first load
     if st.session_state.last_refresh is None:
         _check_api_health()
-        st.session_state.last_refresh = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
+        st.session_state.last_refresh = datetime.now(UTC).strftime("%H:%M:%S UTC")
 
     pending_tab, create_tab, evidence_tab = st.tabs(
         ["📋 Pending Approvals", "➕ Create Workflow", "🔗 Evidence Viewer"]

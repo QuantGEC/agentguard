@@ -44,21 +44,25 @@ from __future__ import annotations
 from locust import HttpUser, between, task
 
 from agentguard.auth.tokens import issue_token
+from agentguard.core.config import settings
 
 # ---------------------------------------------------------------------------
 # Shared tokens — generated once at module load, reused across all users.
+# Signed with the same key the server uses so tokens validate correctly.
 # TTL is long enough to outlast a 60-second load test.
 # ---------------------------------------------------------------------------
 _AGENT_TOKEN: str = issue_token(
     agent_id="load-test-agent",
     allowed_actions=["allocate", "approve"],
     ttl_minutes=120,
+    signing_key=settings.jwt_signing_key,
 )
 
 _REVIEWER_TOKEN: str = issue_token(
     agent_id="load-test-reviewer",
     allowed_actions=["approve"],
     ttl_minutes=120,
+    signing_key=settings.jwt_signing_key,
 )
 
 _AGENT_HEADERS: dict[str, str] = {"Authorization": f"Bearer {_AGENT_TOKEN}"}

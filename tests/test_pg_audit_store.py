@@ -74,7 +74,7 @@ async def test_persist_multiple_entries_preserves_order(store: PgAuditStore) -> 
 
     rows = await store.load_chain("wf-002")
     assert len(rows) == 3
-    for i, (row, entry) in enumerate(zip(rows, entries)):
+    for i, (row, entry) in enumerate(zip(rows, entries, strict=False)):
         assert row["entry_hash"] == entry.entry_hash, f"Entry {i} hash mismatch"
 
 

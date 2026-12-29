@@ -35,6 +35,8 @@ Usage::
 
 from __future__ import annotations
 
+from contextlib import suppress
+
 from prometheus_client import Counter, Gauge
 
 # ---------------------------------------------------------------------------
@@ -77,39 +79,29 @@ emergency_stop_active: Gauge = Gauge(
 
 def record_workflow_created(agent_id: str, action: str) -> None:
     """Increment the workflows_created counter for the given agent and action."""
-    try:
+    with suppress(Exception):  # metrics must never break the workflow
         workflows_created.labels(agent_id=agent_id, action=action).inc()
-    except Exception:  # noqa: BLE001
-        pass  # metrics must never break the workflow
 
 
 def record_policy_decision(decision: str) -> None:
     """Increment the policy_decisions counter for the given decision string."""
-    try:
+    with suppress(Exception):
         policy_decisions.labels(decision=str(decision)).inc()
-    except Exception:  # noqa: BLE001
-        pass
 
 
 def record_audit_entry() -> None:
     """Increment the audit_entries_total counter."""
-    try:
+    with suppress(Exception):
         audit_entries_total.inc()
-    except Exception:  # noqa: BLE001
-        pass
 
 
 def record_approval_decision(approved: bool) -> None:
     """Increment the workflows_approved counter."""
-    try:
+    with suppress(Exception):
         workflows_approved.labels(approved=str(approved).lower()).inc()
-    except Exception:  # noqa: BLE001
-        pass
 
 
 def set_emergency_stop(active: bool) -> None:
     """Set the emergency_stop_active gauge to 1 (active) or 0 (clear)."""
-    try:
+    with suppress(Exception):
         emergency_stop_active.set(1 if active else 0)
-    except Exception:  # noqa: BLE001
-        pass

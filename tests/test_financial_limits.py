@@ -11,8 +11,6 @@ from hypothesis import strategies as st
 from agentguard.financial.limits import (
     ROUND_HALF_UP,
     AllocationRequest,
-    LimitCheckResult,
-    PositionLimits,
     check_limits,
 )
 

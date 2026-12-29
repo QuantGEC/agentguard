@@ -7,8 +7,8 @@ that mirror the OPA/Rego rules — both must agree for a trade to proceed.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
-from datetime import datetime, timezone
 
 
 @dataclass(frozen=True)
@@ -127,10 +127,10 @@ def check_limits(
 
     # T-008: Stale valuation — reject if price data is too old
     if request.valuation_timestamp is not None:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         ts = request.valuation_timestamp
         if ts.tzinfo is None:
-            ts = ts.replace(tzinfo=timezone.utc)
+            ts = ts.replace(tzinfo=UTC)
         age_seconds = int((now - ts).total_seconds())
         if age_seconds > limits.max_valuation_age_seconds:
             violations.append(LimitViolation(

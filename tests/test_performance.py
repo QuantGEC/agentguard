@@ -12,13 +12,10 @@ import statistics
 import time
 from decimal import Decimal
 
-import pytest
-
 from agentguard.audit.chain import AuditChain
 from agentguard.core.config import settings
 from agentguard.core.models import PolicyCheckRequest
 from agentguard.financial.limits import AllocationRequest, check_limits
-from agentguard.policy.opa_client import OPAClient
 
 OPA_URL = f"{settings.opa_url}/v1/data/agentguard/financial"
 OPA_ALLOW = {"result": {"allow": True, "violations": []}}

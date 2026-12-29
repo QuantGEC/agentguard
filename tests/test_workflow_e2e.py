@@ -8,7 +8,6 @@ Uses respx to mock OPA so tests run without a live OPA sidecar.
 
 from __future__ import annotations
 
-import pytest
 import respx
 from httpx import Response
 

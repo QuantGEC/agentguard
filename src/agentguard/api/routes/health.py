@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import httpx
 from fastapi import APIRouter
@@ -38,5 +38,5 @@ async def health() -> HealthResponse:
         status="ok",
         version=agentguard.__version__,
         opa=opa_status,
-        timestamp=datetime.now(timezone.utc),
+        timestamp=datetime.now(UTC),
     )

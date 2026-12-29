@@ -11,7 +11,7 @@ and the workflow context at the moment of denial.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import structlog
@@ -29,7 +29,7 @@ class ViolationAlert:
     violations: list[str]
     policy_path: str
     opa_input: dict[str, Any]
-    detected_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    detected_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def to_dict(self) -> dict[str, Any]:
         return {

@@ -15,8 +15,8 @@ Observability:
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
 import structlog
 import uvicorn
@@ -78,4 +78,4 @@ app.include_router(workflows.router)
 
 
 if __name__ == "__main__":
-    uvicorn.run("agentguard.api.main:app", host="0.0.0.0", port=8000, reload=False)
+    uvicorn.run("agentguard.api.main:app", host="0.0.0.0", port=8000, reload=False)  # nosec B104

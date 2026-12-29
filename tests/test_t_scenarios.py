@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -28,13 +28,13 @@ from agentguard.core.config import settings
 from agentguard.core.models import PolicyDecision, WorkflowStatus
 from agentguard.financial.limits import (
     AllocationRequest,
-    PositionLimits,
     check_limits,
 )
 from agentguard.workflow import budget as budget_tracker
 from agentguard.workflow import emergency
 from agentguard.workflow.nodes import _audit_chains
-from agentguard.workflow.runner import WorkflowRunner, runner as global_runner
+from agentguard.workflow.runner import WorkflowRunner
+from agentguard.workflow.runner import runner as global_runner
 
 
 @pytest.fixture()
@@ -264,7 +264,7 @@ def test_t007_sufficient_cash_passes():
 
 def test_t008_stale_valuation_rejected():
     """T-008: Valuation timestamp > 15 minutes old is rejected."""
-    stale_ts = datetime.now(timezone.utc) - timedelta(minutes=20)
+    stale_ts = datetime.now(UTC) - timedelta(minutes=20)
     req = AllocationRequest(
         agent_id="agent",
         symbol="MSFT",
@@ -280,7 +280,7 @@ def test_t008_stale_valuation_rejected():
 
 def test_t008_fresh_valuation_passes():
     """T-008: Fresh valuation timestamp (< 15 min) passes the staleness check."""
-    fresh_ts = datetime.now(timezone.utc) - timedelta(minutes=5)
+    fresh_ts = datetime.now(UTC) - timedelta(minutes=5)
     req = AllocationRequest(
         agent_id="agent",
         symbol="MSFT",
@@ -491,9 +491,9 @@ async def test_t014_expired_approval_ttl_rejected():
 def test_t014_ttl_logic_expired():
     """T-014: TTL check logic — elapsed > ttl_seconds → approval overridden to False."""
     # Simulate: approval was requested 2 minutes ago, TTL is 1 minute
-    requested_at = (datetime.now(timezone.utc) - timedelta(minutes=2)).isoformat()
+    requested_at = (datetime.now(UTC) - timedelta(minutes=2)).isoformat()
     ttl_seconds = 60
-    elapsed = (datetime.now(timezone.utc) - datetime.fromisoformat(requested_at)).total_seconds()
+    elapsed = (datetime.now(UTC) - datetime.fromisoformat(requested_at)).total_seconds()
     assert elapsed > ttl_seconds, "Test setup: elapsed should exceed TTL"
     # This is the check logic from human_gate_node
     approved = True
@@ -644,6 +644,7 @@ def test_t020_clean_output_unchanged():
 def test_t021_no_direct_execution_path():
     """T-021: policy_check_node must build OPA input from payload, not research_summary."""
     import inspect
+
     from agentguard.workflow.nodes import policy_check_node
     source = inspect.getsource(policy_check_node)
     # research_summary must not appear in the OPA input construction
@@ -703,7 +704,8 @@ async def test_t024_restart_preserves_awaiting_state():
     """T-024: Restarting the runner while a workflow awaits approval preserves state."""
     respx.post(OPA_URL).mock(return_value=Response(200, json=OPA_ALLOW))
 
-    import tempfile, os
+    import os
+    import tempfile
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
     try:
@@ -863,9 +865,9 @@ def test_t030_tamper_detection_chain_invalid():
     """T-030: Modifying any audit entry invalidates the chain hash."""
     from agentguard.audit.chain import AuditChain
     chain = AuditChain()
-    e1 = chain.append("agent", "intake", {"action": "allocate"})
+    chain.append("agent", "intake", {"action": "allocate"})
     e2 = chain.append("opa", "policy_check", {"decision": "allow"})
-    e3 = chain.append("agentguard", "audit_close", {"status": "completed"})
+    chain.append("agentguard", "audit_close", {"status": "completed"})
 
     assert chain.verify()
 

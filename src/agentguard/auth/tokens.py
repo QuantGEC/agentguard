@@ -8,7 +8,7 @@ Tokens expire and must be reissued — no long-lived credentials.
 from __future__ import annotations
 
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import jwt
@@ -79,7 +79,7 @@ def issue_token(
         A compact, URL-safe JWT string.
     """
     key = signing_key if signing_key is not None else _default_signing_key()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     claims = {
         "agent_id": agent_id,
         "allowed_actions": allowed_actions,
@@ -117,10 +117,10 @@ def validate_token(
     key = signing_key if signing_key is not None else _default_signing_key()
     try:
         claims = jwt.decode(token, key, algorithms=[_ALGORITHM])
-    except jwt.ExpiredSignatureError:
-        raise TokenError("Token has expired")
+    except jwt.ExpiredSignatureError as exc:
+        raise TokenError("Token has expired") from exc
     except jwt.InvalidTokenError as exc:
-        raise TokenError(f"Invalid token: {exc}")
+        raise TokenError(f"Invalid token: {exc}") from exc
 
     agent_token = AgentToken(claims)
 

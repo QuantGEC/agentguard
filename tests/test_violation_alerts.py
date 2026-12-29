@@ -50,6 +50,6 @@ def test_alert_is_immutable():
     # frozen=True means attribute assignment raises
     try:
         alert.workflow_id = "tampered"  # type: ignore[misc]
-        assert False, "Should have raised"
+        raise AssertionError("Should have raised")
     except Exception:
         pass

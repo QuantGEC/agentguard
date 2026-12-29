@@ -10,7 +10,6 @@ from __future__ import annotations
 import threading
 from decimal import Decimal
 
-
 _lock = threading.Lock()
 _consumed: dict[str, Decimal] = {}   # agent_id -> consumed USD
 _limits: dict[str, Decimal] = {}     # agent_id -> limit USD

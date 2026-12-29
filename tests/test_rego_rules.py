@@ -6,7 +6,6 @@ Each test asserts the exact violation message returned.
 
 from __future__ import annotations
 
-import pytest
 import respx
 from httpx import Response
 

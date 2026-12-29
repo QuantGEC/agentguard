@@ -88,7 +88,7 @@ class Settings(BaseSettings):
         )
 
     @model_validator(mode="after")
-    def validate_production_secrets(self) -> "Settings":
+    def validate_production_secrets(self) -> Settings:
         """Refuse to start in production with a weak or default JWT signing key.
 
         Raises:

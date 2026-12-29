@@ -12,7 +12,7 @@ import hashlib
 import json
 import re
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -155,8 +155,9 @@ def _redact_secrets(workflow_id: str, text: str) -> str:
 def _run_research(agent_id: str, action: str, payload: dict[str, Any]) -> str:
     """Run research via Anthropic Claude, falling back to a deterministic mock."""
     try:
-        from agentguard.core.config import settings
         import anthropic
+
+        from agentguard.core.config import settings
 
         api_key = getattr(settings, "anthropic_api_key", None)
         if not api_key:
@@ -325,7 +326,7 @@ def human_gate_node(state: WorkflowRunState) -> dict[str, Any]:
     log.info("human_gate_waiting", workflow_id=wid)
 
     # T-014: Record when approval was requested for TTL enforcement
-    requested_at = datetime.now(timezone.utc).isoformat()
+    requested_at = datetime.now(UTC).isoformat()
 
     chain = _chain(wid)
     entry = chain.append(
@@ -356,7 +357,7 @@ def human_gate_node(state: WorkflowRunState) -> dict[str, Any]:
 
     # T-014: Reject if the approval TTL has expired (default 60 min)
     ttl_seconds = approval.get("ttl_seconds", 3600)
-    elapsed = (datetime.now(timezone.utc) - datetime.fromisoformat(requested_at)).total_seconds()
+    elapsed = (datetime.now(UTC) - datetime.fromisoformat(requested_at)).total_seconds()
     if elapsed > ttl_seconds:
         approved = False
         reason = f"Approval TTL expired: {int(elapsed)}s elapsed, limit {ttl_seconds}s"
@@ -398,9 +399,7 @@ def audit_close_node(state: WorkflowRunState) -> dict[str, Any]:
         final_status = WorkflowStatus.REJECTED
     elif state.get("human_approved") is True:
         final_status = WorkflowStatus.COMPLETED
-    elif not state.get("financial_passed", True):
-        final_status = WorkflowStatus.REJECTED
-    elif state.get("policy_decision") == PolicyDecision.DENY:
+    elif not state.get("financial_passed", True) or state.get("policy_decision") == PolicyDecision.DENY:
         final_status = WorkflowStatus.REJECTED
     else:
         final_status = WorkflowStatus.COMPLETED
