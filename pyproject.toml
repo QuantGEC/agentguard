@@ -8,9 +8,9 @@ dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.30.0",
     "httpx>=0.27",
-    # Governance foundations
-    "agenteval>=0.1.0",
-    "pyaigov>=0.1.0",
+    # Governance foundations (hosted on GitHub — not yet on PyPI)
+    "agenteval @ git+https://github.com/QuantGEC/agenteval.git",
+    "pyaigov @ git+https://github.com/QuantGEC/pyaigov.git",
     # Data / persistence
     "sqlalchemy[asyncio]>=2.0",
     "asyncpg>=0.29",
