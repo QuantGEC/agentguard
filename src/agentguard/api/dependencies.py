@@ -89,7 +89,8 @@ def require_action(
     if not token.can(action):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=detail or (
+            detail=detail
+            or (
                 f"Agent '{token.agent_id}' is not permitted to perform '{action}'. "
                 f"Token allows: {token.allowed_actions}"
             ),

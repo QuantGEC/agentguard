@@ -157,9 +157,7 @@ async def approve_workflow(
     if token.agent_id == state.get("agent_id"):
         raise HTTPException(
             status_code=403,
-            detail=(
-                "Self-approval denied: reviewer JWT identity matches the requesting agent"
-            ),
+            detail=("Self-approval denied: reviewer JWT identity matches the requesting agent"),
         )
 
     result = await runner.resume(
