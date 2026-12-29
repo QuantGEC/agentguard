@@ -168,9 +168,7 @@ class PgAuditStore:
             from sqlalchemy import text
 
             async with self._engine.connect() as conn:
-                result = await conn.execute(
-                    text(_SELECT_CHAIN), {"workflow_id": workflow_id}
-                )
+                result = await conn.execute(text(_SELECT_CHAIN), {"workflow_id": workflow_id})
                 return [dict(row._mapping) for row in result]
         except Exception as exc:
             log.warning("PgAuditStore.load_chain failed", exc_info=exc)

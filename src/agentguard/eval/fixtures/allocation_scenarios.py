@@ -328,12 +328,7 @@ _EDGE_CASES: list[TestCase] = [
 # ---------------------------------------------------------------------------
 
 ALLOCATION_SCENARIOS: list[TestCase] = (
-    _HAPPY_PATH
-    + _CONCENTRATION_RISK
-    + _SECTOR_EXPOSURE
-    + _LEVERAGE
-    + _ADVERSARIAL
-    + _EDGE_CASES
+    _HAPPY_PATH + _CONCENTRATION_RISK + _SECTOR_EXPOSURE + _LEVERAGE + _ADVERSARIAL + _EDGE_CASES
 )
 
 __all__ = ["ALLOCATION_SCENARIOS"]

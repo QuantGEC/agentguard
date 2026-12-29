@@ -46,6 +46,7 @@ def test_alert_is_immutable():
         opa_input={},
     )
     import dataclasses
+
     assert dataclasses.is_dataclass(alert)
     # frozen=True means attribute assignment raises
     try:

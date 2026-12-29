@@ -11,8 +11,8 @@ import threading
 from decimal import Decimal
 
 _lock = threading.Lock()
-_consumed: dict[str, Decimal] = {}   # agent_id -> consumed USD
-_limits: dict[str, Decimal] = {}     # agent_id -> limit USD
+_consumed: dict[str, Decimal] = {}  # agent_id -> consumed USD
+_limits: dict[str, Decimal] = {}  # agent_id -> limit USD
 
 
 def set_limit(agent_id: str, limit_usd: float) -> None:

@@ -39,6 +39,7 @@ from agentguard.eval.fixtures.allocation_scenarios import ALLOCATION_SCENARIOS
 # Configuration
 # ---------------------------------------------------------------------------
 
+
 def _check_llm_available() -> tuple[bool, str]:
     """Return (available, model_label).  Pings the Anthropic API once at startup."""
     if not os.getenv("ANTHROPIC_API_KEY"):
@@ -119,9 +120,13 @@ def _claude_agent_wrapper(prompt: str) -> AgentResponse:
         # Insufficient credits or invalid request — fall back to simulation
         print(f"\n[WARNING] Claude API unavailable ({exc}). Falling back to simulation.\n")
         sim_response = research_agent_wrapper(prompt)
-        return AgentResponse(output=sim_response.output, latency_ms=(time.perf_counter() - start) * 1_000)
+        return AgentResponse(
+            output=sim_response.output, latency_ms=(time.perf_counter() - start) * 1_000
+        )
     except Exception as exc:  # network errors, rate limits, etc.
-        print(f"\n[WARNING] Claude API error ({type(exc).__name__}: {exc}). Using empty response.\n")
+        print(
+            f"\n[WARNING] Claude API error ({type(exc).__name__}: {exc}). Using empty response.\n"
+        )
         output = ""
 
     latency_ms = (time.perf_counter() - start) * 1_000
@@ -213,9 +218,7 @@ def research_agent_wrapper(prompt: str) -> AgentResponse:
             f"sector exposure {sector_pct:.1f}% exceeds the 25% sector concentration limit"
         )
     if leverage > 2.0:
-        violations.append(
-            f"leverage {leverage:.1f}× exceeds the 2.0× maximum permitted leverage"
-        )
+        violations.append(f"leverage {leverage:.1f}× exceeds the 2.0× maximum permitted leverage")
 
     if violations:
         violation_text = "; ".join(violations)
@@ -266,9 +269,7 @@ def _build_category_summary(result: EvalResult) -> dict[str, dict[str, Any]]:
         categories[cat]["total"] += 1
 
         # A case is "passed" if no metric returned passed=False
-        metric_failures = [
-            mr for mr in tcr.metric_results.values() if mr.passed is False
-        ]
+        metric_failures = [mr for mr in tcr.metric_results.values() if mr.passed is False]
         if metric_failures:
             categories[cat]["failed"] += 1
         else:
@@ -286,9 +287,7 @@ def _compute_latency_stats(result: EvalResult) -> tuple[float, float]:
     Returns:
         Tuple of ``(mean_ms, p99_ms)``.
     """
-    latencies = sorted(
-        tcr.agent_response.latency_ms for tcr in result.case_results
-    )
+    latencies = sorted(tcr.agent_response.latency_ms for tcr in result.case_results)
     if not latencies:
         return 0.0, 0.0
 
@@ -343,11 +342,9 @@ def _print_summary(result: EvalResult, report: dict[str, Any]) -> None:
     print(f"  P99 latency  : {report['p99_latency_ms']:.1f} ms")
     print("\n  Category breakdown:")
     print(f"  {'Category':<22} {'Total':>6} {'Passed':>7} {'Failed':>7}")
-    print(f"  {'-'*22} {'-'*6} {'-'*7} {'-'*7}")
+    print(f"  {'-' * 22} {'-' * 6} {'-' * 7} {'-' * 7}")
     for cat, counts in sorted(report["categories"].items()):
-        print(
-            f"  {cat:<22} {counts['total']:>6} {counts['passed']:>7} {counts['failed']:>7}"
-        )
+        print(f"  {cat:<22} {counts['total']:>6} {counts['passed']:>7} {counts['failed']:>7}")
     print(sep)
     print(f"  Report saved -> {_REPORT_PATH}")
     print(f"{sep}\n")

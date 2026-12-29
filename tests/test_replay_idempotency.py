@@ -42,6 +42,7 @@ async def test_state_persisted_across_restart():
     respx.post(OPA_URL).mock(return_value=Response(200, json=OPA_ALLOW))
 
     from uuid import uuid4
+
     wid = uuid4()
 
     r = make_runner()
@@ -72,6 +73,7 @@ async def test_audit_chain_not_duplicated_on_resume():
     respx.post(OPA_URL).mock(return_value=Response(200, json=OPA_ALLOW))
 
     from uuid import uuid4
+
     wid = uuid4()
 
     r = make_runner()
@@ -108,6 +110,7 @@ async def test_completed_workflow_cannot_be_reapproved():
     respx.post(OPA_URL).mock(return_value=Response(200, json=OPA_ALLOW))
 
     from uuid import uuid4
+
     wid = uuid4()
 
     r = make_runner()
@@ -139,6 +142,7 @@ async def test_different_workflow_ids_fully_isolated():
     respx.post(OPA_URL).mock(return_value=Response(200, json=OPA_ALLOW))
 
     from uuid import uuid4
+
     wid_a = uuid4()
     wid_b = uuid4()
 

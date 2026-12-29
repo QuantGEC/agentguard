@@ -160,6 +160,7 @@ def _check_api_health() -> bool:
     st.session_state.api_online = online
     return online
 
+
 # ---------------------------------------------------------------------------
 # Simulation banner
 # ---------------------------------------------------------------------------
@@ -211,7 +212,7 @@ def _render_sidebar() -> None:
             type="password",
             help=(
                 "JWT scoped to 'approve'. Generate with: "
-                "`python -c \"from agentguard.auth.tokens import issue_token; "
+                '`python -c "from agentguard.auth.tokens import issue_token; '
                 "print(issue_token('alice-compliance', ['approve']))\"`"
             ),
             placeholder="eyJ…",
@@ -240,9 +241,7 @@ def _render_sidebar() -> None:
 
         # Emergency stop
         st.subheader("⚠️ Emergency Stop")
-        st.caption(
-            "Halts all in-flight workflows. Requires compliance authorisation to reverse."
-        )
+        st.caption("Halts all in-flight workflows. Requires compliance authorisation to reverse.")
         if st.button("🛑 Trigger Emergency Stop", type="secondary", use_container_width=True):
             result = _api_post("/emergency/stop", {"reason": "Triggered from Control Room UI"})
             if result:
@@ -304,7 +303,9 @@ def _render_pending_approvals() -> None:
             c3.metric("Policy Decision", state.get("policy_decision") or "—")
             c4.metric(
                 "Human Approved",
-                "✅ Yes" if human_approved is True else ("❌ No" if human_approved is False else "⏳ Pending"),
+                "✅ Yes"
+                if human_approved is True
+                else ("❌ No" if human_approved is False else "⏳ Pending"),
             )
 
             if violations:
@@ -315,7 +316,9 @@ def _render_pending_approvals() -> None:
                 st.success("No violations detected.")
 
             audit_len = state.get("audit_chain_length", 0)
-            st.caption(f"Audit chain: {audit_len} entries | Chain tip: {state.get('audit_chain_tip', '—')}")
+            st.caption(
+                f"Audit chain: {audit_len} entries | Chain tip: {state.get('audit_chain_tip', '—')}"
+            )
 
             if status in ("RUNNING", "AWAITING_APPROVAL"):
                 st.markdown("---")
@@ -336,7 +339,12 @@ def _render_pending_approvals() -> None:
                     approval_payload = {
                         "approved": approve_clicked,
                         "reviewer_id": st.session_state.reviewer_id,
-                        "reason": reason or ("Approved via Control Room" if approve_clicked else "Rejected via Control Room"),
+                        "reason": reason
+                        or (
+                            "Approved via Control Room"
+                            if approve_clicked
+                            else "Rejected via Control Room"
+                        ),
                     }
                     with st.spinner("Submitting decision…"):
                         result = _api_post(f"/workflows/{wid}/approve", approval_payload)
@@ -382,7 +390,9 @@ def _render_create_workflow() -> None:
         with col1:
             symbol = st.text_input("Symbol", value="AAPL")
             quantity = st.number_input("Quantity (shares)", min_value=1, value=100, step=1)
-            price = st.number_input("Price (USD)", min_value=0.01, value=175.00, step=0.01, format="%.2f")
+            price = st.number_input(
+                "Price (USD)", min_value=0.01, value=175.00, step=0.01, format="%.2f"
+            )
         with col2:
             portfolio_nav = st.number_input(
                 "Portfolio NAV (USD)",
@@ -415,7 +425,9 @@ def _render_create_workflow() -> None:
             step=0.1,
         )
 
-        submitted = st.form_submit_button("🚀 Launch Workflow", type="primary", use_container_width=True)
+        submitted = st.form_submit_button(
+            "🚀 Launch Workflow", type="primary", use_container_width=True
+        )
 
     if submitted:
         payload: dict[str, Any] = {
@@ -518,16 +530,18 @@ def _render_evidence_viewer() -> None:
 
         rows = []
         for i, entry in enumerate(entries):
-            rows.append({
-                "Seq": i + 1,
-                "Event": entry.get("event_type", entry.get("event", "—")),
-                "Agent": entry.get("agent_id", "—"),
-                "Timestamp": entry.get("timestamp", "—"),
-                "Hash (prefix)": str(entry.get("hash", "—"))[:16] + "…",
-                "Prev Hash (prefix)": str(entry.get("prev_hash", "—"))[:16] + "…"
-                if entry.get("prev_hash")
-                else "genesis",
-            })
+            rows.append(
+                {
+                    "Seq": i + 1,
+                    "Event": entry.get("event_type", entry.get("event", "—")),
+                    "Agent": entry.get("agent_id", "—"),
+                    "Timestamp": entry.get("timestamp", "—"),
+                    "Hash (prefix)": str(entry.get("hash", "—"))[:16] + "…",
+                    "Prev Hash (prefix)": str(entry.get("prev_hash", "—"))[:16] + "…"
+                    if entry.get("prev_hash")
+                    else "genesis",
+                }
+            )
 
         df = pd.DataFrame(rows)
         st.dataframe(df, use_container_width=True, hide_index=True)

@@ -124,14 +124,14 @@ class Settings(BaseSettings):
             raise ValueError(
                 "AGENTGUARD_JWT_SIGNING_KEY must be at least 32 characters in production. "
                 "Generate a secure key with: "
-                "python -c \"import secrets; print(secrets.token_hex(32))\""
+                'python -c "import secrets; print(secrets.token_hex(32))"'
             )
 
         if any(pattern in key.lower() for pattern in _WEAK_KEY_PATTERNS):
             raise ValueError(
                 "AGENTGUARD_JWT_SIGNING_KEY appears to be a default or test value. "
                 "Set a cryptographically random key for production: "
-                "AGENTGUARD_JWT_SIGNING_KEY=$(python -c \"import secrets; print(secrets.token_hex(32))\")"
+                'AGENTGUARD_JWT_SIGNING_KEY=$(python -c "import secrets; print(secrets.token_hex(32))")'
             )
 
         return self

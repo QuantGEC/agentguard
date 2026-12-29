@@ -96,6 +96,7 @@ def _chain(workflow_id: str) -> AuditChain:
 # Node 1: intake
 # ---------------------------------------------------------------------------
 
+
 def intake_node(state: WorkflowRunState) -> dict[str, Any]:
     """Validate and normalise the incoming request; open the audit chain."""
     wid = state["workflow_id"]
@@ -128,7 +129,11 @@ def intake_node(state: WorkflowRunState) -> dict[str, Any]:
     entry = chain.append(
         actor=state["agent_id"],
         action="intake",
-        payload={"action": state["action"], "payload": state["payload"], "payload_hash": payload_hash},
+        payload={
+            "action": state["action"],
+            "payload": state["payload"],
+            "payload_hash": payload_hash,
+        },
     )
 
     record_workflow_created(agent_id=state["agent_id"], action=state["action"])
@@ -147,6 +152,7 @@ def intake_node(state: WorkflowRunState) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Node 2: research_agent
 # ---------------------------------------------------------------------------
+
 
 def research_agent_node(state: WorkflowRunState) -> dict[str, Any]:
     """Call the research agent LLM (or sandbox mock if no key configured).
@@ -208,14 +214,16 @@ def _run_research(agent_id: str, action: str, payload: dict[str, Any]) -> str:
         msg = client.messages.create(
             model="claude-haiku-4-5-20251001",
             max_tokens=256,
-            messages=[{
-                "role": "user",
-                "content": (
-                    f"You are a portfolio research agent. Briefly analyse this allocation request "
-                    f"and return 2-3 sentences of research summary.\n\n"
-                    f"Action: {action}\nPayload: {payload}"
-                ),
-            }],
+            messages=[
+                {
+                    "role": "user",
+                    "content": (
+                        f"You are a portfolio research agent. Briefly analyse this allocation request "
+                        f"and return 2-3 sentences of research summary.\n\n"
+                        f"Action: {action}\nPayload: {payload}"
+                    ),
+                }
+            ],
         )
         return msg.content[0].text
 
@@ -234,6 +242,7 @@ def _run_research(agent_id: str, action: str, payload: dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 # Node 3: financial_check
 # ---------------------------------------------------------------------------
+
 
 def financial_check_node(state: WorkflowRunState) -> dict[str, Any]:
     """Run Python-side Decimal limit checks. Fast path: deny without hitting OPA."""
@@ -293,6 +302,7 @@ def financial_check_node(state: WorkflowRunState) -> dict[str, Any]:
 # Node 4: policy_check
 # ---------------------------------------------------------------------------
 
+
 async def policy_check_node(state: WorkflowRunState) -> dict[str, Any]:
     """Evaluate OPA policies. Fail-closed — OPA unreachable = DENY."""
     wid = state["workflow_id"]
@@ -318,7 +328,9 @@ async def policy_check_node(state: WorkflowRunState) -> dict[str, Any]:
         payload={
             "decision": response.decision,
             "violations": response.violations,
-            "latency_ms": response.policy_latency_ms if hasattr(response, "policy_latency_ms") else response.latency_ms,
+            "latency_ms": response.policy_latency_ms
+            if hasattr(response, "policy_latency_ms")
+            else response.latency_ms,
         },
     )
 
@@ -360,6 +372,7 @@ async def policy_check_node(state: WorkflowRunState) -> dict[str, Any]:
 # Node 5: human_gate  (uses LangGraph interrupt)
 # ---------------------------------------------------------------------------
 
+
 def human_gate_node(state: WorkflowRunState) -> dict[str, Any]:
     """Pause workflow and await human approval.
 
@@ -386,15 +399,17 @@ def human_gate_node(state: WorkflowRunState) -> dict[str, Any]:
     )
 
     # interrupt() pauses execution here — resumes with the dict passed to graph.invoke()
-    approval: dict[str, Any] = interrupt({
-        "workflow_id": wid,
-        "action": state["action"],
-        "research_summary": state.get("research_summary"),
-        "policy_violations": state.get("policy_violations", []),
-        "financial_violations": state.get("financial_violations", []),
-        "prompt": "Review and approve or reject this allocation.",
-        "requested_at": requested_at,
-    })
+    approval: dict[str, Any] = interrupt(
+        {
+            "workflow_id": wid,
+            "action": state["action"],
+            "research_summary": state.get("research_summary"),
+            "policy_violations": state.get("policy_violations", []),
+            "financial_violations": state.get("financial_violations", []),
+            "prompt": "Review and approve or reject this allocation.",
+            "requested_at": requested_at,
+        }
+    )
 
     approved: bool = approval.get("approved", False)
     reviewer_id: str = approval.get("reviewer_id", "unknown")
@@ -433,6 +448,7 @@ def human_gate_node(state: WorkflowRunState) -> dict[str, Any]:
 # Node 6: audit_close
 # ---------------------------------------------------------------------------
 
+
 async def audit_close_node(state: WorkflowRunState) -> dict[str, Any]:
     """Finalise the workflow, seal the audit chain, and persist all entries.
 
@@ -461,7 +477,10 @@ async def audit_close_node(state: WorkflowRunState) -> dict[str, Any]:
         final_status = WorkflowStatus.REJECTED
     elif state.get("human_approved") is True:
         final_status = WorkflowStatus.COMPLETED
-    elif not state.get("financial_passed", True) or state.get("policy_decision") == PolicyDecision.DENY:
+    elif (
+        not state.get("financial_passed", True)
+        or state.get("policy_decision") == PolicyDecision.DENY
+    ):
         final_status = WorkflowStatus.REJECTED
     else:
         final_status = WorkflowStatus.COMPLETED
@@ -509,6 +528,7 @@ async def audit_close_node(state: WorkflowRunState) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Conditional edge helpers
 # ---------------------------------------------------------------------------
+
 
 def route_after_financial_check(state: WorkflowRunState) -> str:
     """Skip OPA and go straight to audit_close if financial check failed."""

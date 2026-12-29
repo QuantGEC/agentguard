@@ -32,6 +32,7 @@ ITERATIONS = 100
 # Audit chain write latency
 # ---------------------------------------------------------------------------
 
+
 def test_audit_chain_append_p99_under_20ms():
     """Audit chain append must complete in < 20ms p99 (in-process, no I/O)."""
     chain = AuditChain()
@@ -78,6 +79,7 @@ def test_audit_chain_verify_p99_under_50ms():
 # Financial limit check latency (Decimal math)
 # ---------------------------------------------------------------------------
 
+
 def test_financial_check_p99_under_5ms():
     """Financial limit check (pure Decimal math) must complete in < 5ms p99."""
     latencies: list[float] = []
@@ -107,6 +109,7 @@ def test_financial_check_p99_under_5ms():
 # ---------------------------------------------------------------------------
 # OPA client latency (mocked — measures serialization + HTTP request overhead)
 # ---------------------------------------------------------------------------
+
 
 def test_opa_request_serialization_p99_under_5ms():
     """OPA client Python-side serialization (no I/O) must be < 5ms p99.
@@ -139,14 +142,13 @@ def test_opa_request_serialization_p99_under_5ms():
     p99 = sorted(latencies)[int(ITERATIONS * 0.99)]
     mean = statistics.mean(latencies)
     print(f"\nOPA serialization (no I/O): mean={mean:.3f}ms, p99={p99:.3f}ms")
-    assert p99 < 5.0, (
-        f"OPA Python serialization p99={p99:.2f}ms — our code adds too much overhead"
-    )
+    assert p99 < 5.0, f"OPA Python serialization p99={p99:.2f}ms — our code adds too much overhead"
 
 
 # ---------------------------------------------------------------------------
 # Hash chain: concentration_pct Decimal exactness under repeated load
 # ---------------------------------------------------------------------------
+
 
 def test_financial_decimal_no_drift_under_load():
     """Decimal math must not accumulate float drift over 1000 iterations."""

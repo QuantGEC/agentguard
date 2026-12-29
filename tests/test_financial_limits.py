@@ -63,9 +63,7 @@ def test_blocks_single_name_concentration():
 
 def test_blocks_sector_concentration():
     # position is 5%, but existing sector exposure is 28% → 33% total
-    req = make_request(
-        quantity="250", price="200.00", nav="1000000.00", sector_pct="28"
-    )
+    req = make_request(quantity="250", price="200.00", nav="1000000.00", sector_pct="28")
     result = check_limits(req)
     assert result.passed is False
     rules = [v.rule for v in result.violations]
@@ -82,8 +80,7 @@ def test_blocks_leverage_breach():
 
 def test_multiple_violations_all_reported():
     req = make_request(
-        quantity="2000", price="200.00", nav="1000000.00",
-        sector_pct="28", leverage="2.50"
+        quantity="2000", price="200.00", nav="1000000.00", sector_pct="28", leverage="2.50"
     )
     result = check_limits(req)
     assert result.passed is False

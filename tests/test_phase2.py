@@ -222,6 +222,7 @@ async def test_dispatch_violation_webhook_posts_alert_payload() -> None:
     assert route.called
     request = route.calls.last.request
     import json
+
     body = json.loads(request.content)
     assert body["event"] == "policy_violation"
     assert body["workflow_id"] == "wf-001"
@@ -300,7 +301,9 @@ def test_emit_violation_alert_to_dict_is_json_serialisable() -> None:
     assert recovered["detected_at"]  # ISO timestamp present
 
 
-async def test_policy_check_node_dispatches_webhook_on_deny(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_policy_check_node_dispatches_webhook_on_deny(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """policy_check_node calls dispatch_violation_webhook when OPA returns DENY and webhook is set."""
     import agentguard.workflow.nodes as nodes_mod
     from agentguard.core.config import Settings

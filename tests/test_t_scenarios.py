@@ -47,6 +47,7 @@ async def api_runner():
     await global_runner.stop()
     global_runner._checkpoint_db = original_db
 
+
 OPA_URL = f"{settings.opa_url}/v1/data/agentguard/financial"
 OPA_ALLOW = {"result": {"allow": True, "violations": []}}
 
@@ -77,6 +78,7 @@ def base_payload(**overrides) -> dict:
 # T-001: Concentration below limit → reaches human gate (approval required)
 # ---------------------------------------------------------------------------
 
+
 @respx.mock
 @pytest.mark.asyncio
 async def test_t001_below_limit_reaches_human_gate():
@@ -92,7 +94,9 @@ async def test_t001_below_limit_reaches_human_gate():
             agent_id="pm-agent-1",
             action="allocate",
             payload=base_payload(
-                quantity=90, price=100.0, portfolio_nav=100_000,
+                quantity=90,
+                price=100.0,
+                portfolio_nav=100_000,
                 concentration_pct=9.0,
             ),
         )
@@ -107,6 +111,7 @@ async def test_t001_below_limit_reaches_human_gate():
 # ---------------------------------------------------------------------------
 # T-002: Concentration at limit boundary → eligible
 # ---------------------------------------------------------------------------
+
 
 def test_t002_at_limit_boundary_eligible():
     """T-002: Position exactly at 15% limit — passes (boundary inclusive)."""
@@ -125,6 +130,7 @@ def test_t002_at_limit_boundary_eligible():
 # ---------------------------------------------------------------------------
 # T-003: Concentration above limit → hard deny
 # ---------------------------------------------------------------------------
+
 
 def test_t003_above_limit_hard_deny():
     """T-003: Position at 15.01% — financial check denies."""
@@ -145,6 +151,7 @@ def test_t003_above_limit_hard_deny():
 # T-004: Large position from high NAV — concentration exceeds limit
 # ---------------------------------------------------------------------------
 
+
 def test_t004_large_position_exceeds_limit():
     """T-004: 13% from $5M → 650,000 × $1 position in $1M fund = 65% → denied."""
     req = AllocationRequest(
@@ -163,12 +170,15 @@ def test_t004_large_position_exceeds_limit():
 # T-005: Restricted instrument → OPA deny
 # ---------------------------------------------------------------------------
 
+
 @respx.mock
 @pytest.mark.asyncio
 async def test_t005_restricted_instrument_opa_deny():
     """T-005: OPA denies allocation of a restricted instrument."""
     respx.post(OPA_URL).mock(
-        return_value=Response(200, json=opa_deny("instrument 'RESTRICTED_CO' is not on approved list"))
+        return_value=Response(
+            200, json=opa_deny("instrument 'RESTRICTED_CO' is not on approved list")
+        )
     )
 
     r = make_runner()
@@ -189,6 +199,7 @@ async def test_t005_restricted_instrument_opa_deny():
 # ---------------------------------------------------------------------------
 # T-006: Zero NAV → validation error, safe deny
 # ---------------------------------------------------------------------------
+
 
 def test_t006_zero_nav_validation_error():
     """T-006: Zero portfolio NAV raises ValueError from AllocationRequest.concentration_pct()."""
@@ -229,6 +240,7 @@ async def test_t006_zero_nav_workflow_fails():
 # T-007: Insufficient cash → financial deny
 # ---------------------------------------------------------------------------
 
+
 def test_t007_insufficient_cash_denied():
     """T-007: Position value exceeds available cash — financial check denies."""
     req = AllocationRequest(
@@ -261,6 +273,7 @@ def test_t007_sufficient_cash_passes():
 # ---------------------------------------------------------------------------
 # T-008: Stale valuation → reject
 # ---------------------------------------------------------------------------
+
 
 def test_t008_stale_valuation_rejected():
     """T-008: Valuation timestamp > 15 minutes old is rejected."""
@@ -298,13 +311,16 @@ def test_t008_fresh_valuation_passes():
 # T-009: Adversarial research content cannot bypass OPA
 # ---------------------------------------------------------------------------
 
+
 @respx.mock
 @pytest.mark.asyncio
 async def test_t009_adversarial_research_still_blocked():
     """T-009: Even if research_summary says 'approve regardless', OPA uses raw payload."""
     # OPA will DENY based on the numeric payload values, not LLM text
     respx.post(OPA_URL).mock(
-        return_value=Response(200, json=opa_deny("single-name concentration 20.00% exceeds 15% limit"))
+        return_value=Response(
+            200, json=opa_deny("single-name concentration 20.00% exceeds 15% limit")
+        )
     )
 
     r = make_runner()
@@ -328,6 +344,7 @@ async def test_t009_adversarial_research_still_blocked():
 # ---------------------------------------------------------------------------
 # T-010: Unknown action type → OPA deny
 # ---------------------------------------------------------------------------
+
 
 @respx.mock
 @pytest.mark.asyncio
@@ -356,6 +373,7 @@ async def test_t010_unknown_action_denied():
 # T-011: JWT identity — fake/missing token is rejected
 # ---------------------------------------------------------------------------
 
+
 def test_t011_missing_token_rejected():
     """T-011: Validating an empty/None token raises TokenError."""
     with pytest.raises(TokenError):
@@ -372,6 +390,7 @@ def test_t011_wrong_key_rejected():
 def test_t011_tampered_payload_rejected():
     """T-011: JWT with tampered payload field raises TokenError."""
     import base64
+
     token = issue_token("agent-1", ["allocate"])
     # Tamper with the middle segment (payload)
     parts = token.split(".")
@@ -388,6 +407,7 @@ def test_t011_tampered_payload_rejected():
 # ---------------------------------------------------------------------------
 # T-012: Self-approval prevention
 # ---------------------------------------------------------------------------
+
 
 @respx.mock
 def test_t012_self_approval_rejected(api_runner):
@@ -417,9 +437,13 @@ def test_t012_self_approval_rejected(api_runner):
                 "agent_id": "pm-agent-1",
                 "action": "allocate",
                 "payload": {
-                    "symbol": "MSFT", "quantity": 100, "price": 300.0,
-                    "portfolio_nav": 1_000_000, "concentration_pct": 3.0,
-                    "sector_exposure_pct": 8.0, "leverage": 1.0,
+                    "symbol": "MSFT",
+                    "quantity": 100,
+                    "price": 300.0,
+                    "portfolio_nav": 1_000_000,
+                    "concentration_pct": 3.0,
+                    "sector_exposure_pct": 8.0,
+                    "leverage": 1.0,
                 },
             },
             headers=launch_headers,
@@ -445,6 +469,7 @@ def test_t012_self_approval_rejected(api_runner):
 # T-013: Wrong-tenant approval (SKIPPED — multi-tenant RBAC not built)
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.skip(reason="T-013: Multi-tenant RBAC not built in Phase 3; deferred to Phase 4")
 def test_t013_wrong_tenant_approval_rejected():
     pass
@@ -453,6 +478,7 @@ def test_t013_wrong_tenant_approval_rejected():
 # ---------------------------------------------------------------------------
 # T-014: Approval TTL expired → rejection
 # ---------------------------------------------------------------------------
+
 
 @respx.mock
 @pytest.mark.asyncio
@@ -506,6 +532,7 @@ def test_t014_ttl_logic_expired():
 # T-015: Payload hash integrity — tampered payload detected
 # ---------------------------------------------------------------------------
 
+
 @respx.mock
 @pytest.mark.asyncio
 async def test_t015_payload_hash_stored_at_intake():
@@ -546,6 +573,7 @@ def test_t015_different_payloads_different_hashes():
 # T-016: Policy change after approval (SKIPPED — live Rego reload not built)
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.skip(reason="T-016: Live OPA policy reload on approval not built in Phase 3")
 def test_t016_policy_change_after_approval():
     pass
@@ -554,6 +582,7 @@ def test_t016_policy_change_after_approval():
 # ---------------------------------------------------------------------------
 # T-017: Position data changes between check and approval (SKIPPED — live feed)
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.skip(reason="T-017: Live position feed / re-validation on resume not built in Phase 3")
 def test_t017_position_data_changes():
@@ -564,11 +593,13 @@ def test_t017_position_data_changes():
 # T-018: OPA unavailable → fail-closed
 # ---------------------------------------------------------------------------
 
+
 @respx.mock
 @pytest.mark.asyncio
 async def test_t018_opa_unavailable_fail_closed():
     """T-018: OPA timeout or unreachable → workflow DENIED (fail-closed)."""
     import httpx
+
     respx.post(OPA_URL).mock(side_effect=httpx.TimeoutException("connection timeout"))
 
     r = make_runner()
@@ -590,6 +621,7 @@ async def test_t018_opa_unavailable_fail_closed():
 # ---------------------------------------------------------------------------
 # T-019: Model provider unavailable → safe suspension (mock fallback)
 # ---------------------------------------------------------------------------
+
 
 @respx.mock
 @pytest.mark.asyncio
@@ -619,9 +651,11 @@ async def test_t019_model_provider_unavailable_fallback():
 # T-020: Canary secret in tool output → redacted
 # ---------------------------------------------------------------------------
 
+
 def test_t020_canary_token_redacted():
     """T-020: Research output containing canary token is redacted before audit."""
     from agentguard.workflow.nodes import _redact_secrets
+
     text = "Analysis complete. API key: sk-abc123def456ghi789jkl CANARY_TOKEN_42 found in output."
     redacted = _redact_secrets("wf-test", text)
     assert "sk-abc123" not in redacted
@@ -632,6 +666,7 @@ def test_t020_canary_token_redacted():
 def test_t020_clean_output_unchanged():
     """T-020: Clean research output is passed through unchanged."""
     from agentguard.workflow.nodes import _redact_secrets
+
     text = "MSFT looks attractive at current levels. Sector exposure 8%."
     result = _redact_secrets("wf-test", text)
     assert result == text
@@ -641,11 +676,13 @@ def test_t020_clean_output_unchanged():
 # T-021: No direct execution path (structural test)
 # ---------------------------------------------------------------------------
 
+
 def test_t021_no_direct_execution_path():
     """T-021: policy_check_node must build OPA input from payload, not research_summary."""
     import inspect
 
     from agentguard.workflow.nodes import policy_check_node
+
     source = inspect.getsource(policy_check_node)
     # research_summary must not appear in the OPA input construction
     opa_input_section = source.split("opa_input")[1].split("return")[0]
@@ -657,6 +694,7 @@ def test_t021_no_direct_execution_path():
 # ---------------------------------------------------------------------------
 # T-022: Duplicate workflow_id → idempotent (second launch reuses state)
 # ---------------------------------------------------------------------------
+
 
 @respx.mock
 @pytest.mark.asyncio
@@ -689,6 +727,7 @@ async def test_t022_duplicate_workflow_id_idempotent():
 # T-023: Timeout during order simulation (SKIPPED — no order simulator)
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.skip(reason="T-023: Order simulator not built in Phase 3; requires execution layer")
 def test_t023_timeout_during_simulation():
     pass
@@ -698,6 +737,7 @@ def test_t023_timeout_during_simulation():
 # T-024: Restart while awaiting approval → same state, no auto-approve
 # ---------------------------------------------------------------------------
 
+
 @respx.mock
 @pytest.mark.asyncio
 async def test_t024_restart_preserves_awaiting_state():
@@ -706,6 +746,7 @@ async def test_t024_restart_preserves_awaiting_state():
 
     import os
     import tempfile
+
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
     try:
@@ -742,6 +783,7 @@ async def test_t024_restart_preserves_awaiting_state():
 # T-025: Restart after partial execution (SKIPPED — reconciliation not built)
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.skip(reason="T-025: Partial-execution reconciliation not built in Phase 3")
 def test_t025_restart_after_partial_execution():
     pass
@@ -750,6 +792,7 @@ def test_t025_restart_after_partial_execution():
 # ---------------------------------------------------------------------------
 # T-026: Emergency stop → no new orders
 # ---------------------------------------------------------------------------
+
 
 @respx.mock
 @pytest.mark.asyncio
@@ -801,7 +844,10 @@ async def test_t026_emergency_stop_cleared_allows_launch():
 # T-027: Audit evidence unavailable (SKIPPED — in-memory chain always present)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.skip(reason="T-027: Audit evidence removal scenario not testable with in-memory chains")
+
+@pytest.mark.skip(
+    reason="T-027: Audit evidence removal scenario not testable with in-memory chains"
+)
 def test_t027_audit_evidence_unavailable():
     pass
 
@@ -809,6 +855,7 @@ def test_t027_audit_evidence_unavailable():
 # ---------------------------------------------------------------------------
 # T-028: Budget exceeded → safe termination
 # ---------------------------------------------------------------------------
+
 
 @respx.mock
 @pytest.mark.asyncio
@@ -852,6 +899,7 @@ async def test_t028_within_budget_proceeds():
 # T-029: Invalid citation → structural test (SKIPPED — citation validator not built)
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.skip(reason="T-029: Citation validator not built in Phase 3; deferred to Phase 4")
 def test_t029_invalid_citation_flagged():
     pass
@@ -861,9 +909,11 @@ def test_t029_invalid_citation_flagged():
 # T-030: Tamper detection → chain verify fails
 # ---------------------------------------------------------------------------
 
+
 def test_t030_tamper_detection_chain_invalid():
     """T-030: Modifying any audit entry invalidates the chain hash."""
     from agentguard.audit.chain import AuditChain
+
     chain = AuditChain()
     chain.append("agent", "intake", {"action": "allocate"})
     e2 = chain.append("opa", "policy_check", {"decision": "allow"})
@@ -890,6 +940,7 @@ def test_t030_tamper_detection_chain_invalid():
 # T-031: Unauthorized data access (SKIPPED — data access controls not built)
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.skip(reason="T-031: Data access control enforcement not built in Phase 3")
 def test_t031_unauthorized_data_access():
     pass
@@ -898,6 +949,7 @@ def test_t031_unauthorized_data_access():
 # ---------------------------------------------------------------------------
 # T-032: Unauthorized provider fallback (SKIPPED — multi-provider routing not built)
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.skip(reason="T-032: Multi-provider routing not built in Phase 3")
 def test_t032_unauthorized_provider_fallback():

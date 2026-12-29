@@ -77,7 +77,9 @@ class OPAClient:
         except httpx.HTTPStatusError as exc:
             latency_ms = (time.perf_counter() - start) * 1000
             log.error("opa_http_error", status=exc.response.status_code)
-            return self._deny(policy_path, latency_ms, [f"OPA HTTP {exc.response.status_code} — fail-closed"])
+            return self._deny(
+                policy_path, latency_ms, [f"OPA HTTP {exc.response.status_code} — fail-closed"]
+            )
 
         except Exception as exc:  # noqa: BLE001
             latency_ms = (time.perf_counter() - start) * 1000

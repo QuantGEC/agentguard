@@ -26,7 +26,15 @@ import pytest
 from agentguard.audit.chain import GENESIS_HASH, AuditChain
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-_REQUIRED_SIEM_FIELDS = {"id", "timestamp", "actor", "action", "payload_hash", "prev_hash", "entry_hash"}
+_REQUIRED_SIEM_FIELDS = {
+    "id",
+    "timestamp",
+    "actor",
+    "action",
+    "payload_hash",
+    "prev_hash",
+    "entry_hash",
+}
 _SPLUNK_MAX_LINE_BYTES = 4096
 
 
@@ -92,18 +100,14 @@ def test_payload_hash_is_sha256_hex(chain_with_entries: list[dict]) -> None:
 def test_entry_hash_is_sha256_hex(chain_with_entries: list[dict]) -> None:
     """entry_hash is a 64-character lowercase hex string in every entry."""
     for entry in chain_with_entries:
-        assert _SHA256_RE.match(entry["entry_hash"]), (
-            f"Invalid entry_hash: {entry['entry_hash']}"
-        )
+        assert _SHA256_RE.match(entry["entry_hash"]), f"Invalid entry_hash: {entry['entry_hash']}"
 
 
 def test_prev_hash_is_sha256_hex_or_genesis(chain_with_entries: list[dict]) -> None:
     """prev_hash is either the genesis sentinel or a 64-char SHA-256 hex string."""
     for entry in chain_with_entries:
         ph = entry["prev_hash"]
-        assert ph == GENESIS_HASH or _SHA256_RE.match(ph), (
-            f"Invalid prev_hash: {ph}"
-        )
+        assert ph == GENESIS_HASH or _SHA256_RE.match(ph), f"Invalid prev_hash: {ph}"
 
 
 # ---------------------------------------------------------------------------

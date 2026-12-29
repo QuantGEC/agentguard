@@ -82,7 +82,7 @@ class WorkflowRunner:
 
     def __init__(self, checkpoint_db: str = CHECKPOINT_DB) -> None:
         self._checkpoint_db = checkpoint_db
-        self._cm = None           # async context manager from _make_checkpointer_cm
+        self._cm = None  # async context manager from _make_checkpointer_cm
         self._checkpointer = None
         self._graph = None
 

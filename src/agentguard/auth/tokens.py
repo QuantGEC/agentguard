@@ -86,7 +86,7 @@ def issue_token(
         "scope": scope,
         "iat": now,
         "exp": now + timedelta(minutes=ttl_minutes),
-        "jti": secrets.token_hex(16),   # unique token ID — prevents replay
+        "jti": secrets.token_hex(16),  # unique token ID — prevents replay
     }
     token = jwt.encode(claims, key, algorithm=_ALGORITHM)
     log.info("agent_token_issued", agent_id=agent_id, allowed_actions=allowed_actions)

@@ -66,6 +66,7 @@ def test_unique_token_ids_prevent_replay():
     t1 = issue_token("pm-agent-1", ["allocate"], signing_key=KEY)
     t2 = issue_token("pm-agent-1", ["allocate"], signing_key=KEY)
     import jwt as _jwt
+
     c1 = _jwt.decode(t1, KEY, algorithms=["HS256"])
     c2 = _jwt.decode(t2, KEY, algorithms=["HS256"])
     assert c1["jti"] != c2["jti"]

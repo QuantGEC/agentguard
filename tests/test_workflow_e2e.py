@@ -61,6 +61,7 @@ def violating_payload() -> dict:
 # Happy path: OPA ALLOW → reaches human_gate → approved → COMPLETED
 # ---------------------------------------------------------------------------
 
+
 @respx.mock
 async def test_happy_path_full_workflow():
     respx.post(OPA_URL).mock(return_value=Response(200, json=OPA_ALLOW))
@@ -69,6 +70,7 @@ async def test_happy_path_full_workflow():
     await r.start()
     try:
         from uuid import uuid4
+
         wid = uuid4()
 
         # Launch — should run through intake, research, financial_check, policy_check
@@ -110,6 +112,7 @@ async def test_happy_path_full_workflow():
 # Rejection path: OPA ALLOW → human rejects → REJECTED
 # ---------------------------------------------------------------------------
 
+
 @respx.mock
 async def test_human_rejection():
     respx.post(OPA_URL).mock(return_value=Response(200, json=OPA_ALLOW))
@@ -118,6 +121,7 @@ async def test_human_rejection():
     await r.start()
     try:
         from uuid import uuid4
+
         wid = uuid4()
 
         await r.launch(
@@ -146,6 +150,7 @@ async def test_human_rejection():
 # OPA deny path: bypasses human_gate entirely → REJECTED
 # ---------------------------------------------------------------------------
 
+
 @respx.mock
 async def test_opa_deny_skips_human_gate():
     respx.post(OPA_URL).mock(return_value=Response(200, json=OPA_DENY))
@@ -154,6 +159,7 @@ async def test_opa_deny_skips_human_gate():
     await r.start()
     try:
         from uuid import uuid4
+
         wid = uuid4()
 
         # With OPA DENY, graph routes directly to audit_close — no interrupt
@@ -178,6 +184,7 @@ async def test_opa_deny_skips_human_gate():
 # Financial check deny: bypasses OPA and human_gate → REJECTED
 # ---------------------------------------------------------------------------
 
+
 @respx.mock
 async def test_financial_violation_skips_opa_and_human():
     # OPA should NOT be called if financial check fails
@@ -187,6 +194,7 @@ async def test_financial_violation_skips_opa_and_human():
     await r.start()
     try:
         from uuid import uuid4
+
         wid = uuid4()
 
         # 225% concentration — far beyond 15% limit
@@ -212,6 +220,7 @@ async def test_financial_violation_skips_opa_and_human():
 # Fail-closed: OPA unreachable → REJECTED (never approved)
 # ---------------------------------------------------------------------------
 
+
 @respx.mock
 async def test_fail_closed_opa_unreachable():
     respx.post(OPA_URL).mock(side_effect=Exception("connection refused"))
@@ -220,6 +229,7 @@ async def test_fail_closed_opa_unreachable():
     await r.start()
     try:
         from uuid import uuid4
+
         wid = uuid4()
 
         state = await r.launch(
@@ -241,6 +251,7 @@ async def test_fail_closed_opa_unreachable():
 # Audit chain integrity: tamper detection
 # ---------------------------------------------------------------------------
 
+
 @respx.mock
 async def test_audit_chain_tamper_detected():
     respx.post(OPA_URL).mock(return_value=Response(200, json=OPA_ALLOW))
@@ -249,6 +260,7 @@ async def test_audit_chain_tamper_detected():
     await r.start()
     try:
         from uuid import uuid4
+
         wid = uuid4()
 
         await r.launch(

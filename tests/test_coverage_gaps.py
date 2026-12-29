@@ -25,6 +25,7 @@ from agentguard.workflow import budget as budget_tracker
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def client() -> TestClient:
     with TestClient(app, raise_server_exceptions=True) as c:
@@ -33,6 +34,7 @@ def client() -> TestClient:
 
 def _token(agent_id: str, actions: list[str]) -> str:
     from agentguard.core.config import settings
+
     return issue_token(agent_id, actions, signing_key=settings.jwt_signing_key)
 
 
@@ -224,9 +226,7 @@ async def test_pg_store_persist_exception_does_not_raise() -> None:
     assert store._engine is not None
 
     mock_engine = MagicMock()
-    mock_engine.begin.return_value.__aenter__ = AsyncMock(
-        side_effect=RuntimeError("disk full")
-    )
+    mock_engine.begin.return_value.__aenter__ = AsyncMock(side_effect=RuntimeError("disk full"))
     mock_engine.begin.return_value.__aexit__ = AsyncMock(return_value=False)
 
     store._engine = mock_engine
@@ -313,8 +313,10 @@ def test_audit_chain_verify_detects_broken_link() -> None:
 def test_agent_token_scope_property() -> None:
     """AgentToken.scope returns the 'scope' claim from the JWT (defaults to empty string)."""
     from agentguard.core.config import settings
+
     tok = issue_token("scope-test", ["allocate"], signing_key=settings.jwt_signing_key)
     from agentguard.auth.tokens import validate_token
+
     agent_token = validate_token(tok, signing_key=settings.jwt_signing_key)
     # scope defaults to "" when not present in claims
     assert isinstance(agent_token.scope, str)
@@ -348,6 +350,7 @@ def test_check_policy_endpoint_returns_deny_when_opa_offline(client: TestClient)
 async def test_runner_launch_before_start_raises() -> None:
     """WorkflowRunner.launch raises RuntimeError when called before start()."""
     from agentguard.workflow.runner import WorkflowRunner
+
     runner = WorkflowRunner()
     with pytest.raises(RuntimeError, match="not started"):
         await runner.launch(uuid4(), "agent", "allocate", {})
@@ -356,6 +359,7 @@ async def test_runner_launch_before_start_raises() -> None:
 async def test_runner_resume_before_start_raises() -> None:
     """WorkflowRunner.resume raises RuntimeError when called before start()."""
     from agentguard.workflow.runner import WorkflowRunner
+
     runner = WorkflowRunner()
     with pytest.raises(RuntimeError, match="not started"):
         await runner.resume(uuid4(), approved=True, reviewer_id="r", reason=None)
@@ -364,6 +368,7 @@ async def test_runner_resume_before_start_raises() -> None:
 async def test_runner_get_state_before_start_returns_none() -> None:
     """WorkflowRunner.get_state returns None when called before start() (no graph)."""
     from agentguard.workflow.runner import WorkflowRunner
+
     runner = WorkflowRunner()
     result = await runner.get_state(uuid4())
     assert result is None
@@ -398,6 +403,7 @@ def _financial_state(**extra_payload: object) -> dict:
 def test_financial_check_node_handles_available_cash_in_payload() -> None:
     """financial_check_node processes available_cash field from payload without error."""
     from agentguard.workflow.nodes import financial_check_node
+
     result = financial_check_node(_financial_state(available_cash=50_000.0))
     assert "financial_passed" in result
 
@@ -405,6 +411,7 @@ def test_financial_check_node_handles_available_cash_in_payload() -> None:
 def test_financial_check_node_handles_valuation_timestamp_string() -> None:
     """financial_check_node parses a valuation_timestamp ISO string from payload."""
     from agentguard.workflow.nodes import financial_check_node
+
     result = financial_check_node(
         _financial_state(valuation_timestamp=datetime.now(UTC).isoformat())
     )
@@ -414,9 +421,8 @@ def test_financial_check_node_handles_valuation_timestamp_string() -> None:
 def test_financial_check_node_handles_valuation_timestamp_datetime() -> None:
     """financial_check_node handles a datetime object as valuation_timestamp."""
     from agentguard.workflow.nodes import financial_check_node
-    result = financial_check_node(
-        _financial_state(valuation_timestamp=datetime.now(UTC))
-    )
+
+    result = financial_check_node(_financial_state(valuation_timestamp=datetime.now(UTC)))
     assert "financial_passed" in result
 
 
@@ -458,8 +464,10 @@ def test_human_gate_node_ttl_expiry_forces_rejection() -> None:
     future_now = real_now + timedelta(hours=2)
     side_effects = [real_now, future_now]
 
-    with patch.object(_nodes_mod, "interrupt", return_value=approval_payload), \
-         patch("agentguard.workflow.nodes.datetime") as mock_dt:
+    with (
+        patch.object(_nodes_mod, "interrupt", return_value=approval_payload),
+        patch("agentguard.workflow.nodes.datetime") as mock_dt,
+    ):
         mock_dt.now.side_effect = side_effects
         mock_dt.fromisoformat.side_effect = datetime.fromisoformat
         result = human_gate_node(state)

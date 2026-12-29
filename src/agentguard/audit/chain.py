@@ -43,14 +43,16 @@ class AuditEntry(BaseModel):
 
     def compute_entry_hash(self) -> str:
         """Deterministic hash over (prev_hash, id, timestamp, actor, action, payload_hash)."""
-        data = "|".join([
-            self.prev_hash,
-            str(self.id),
-            self.timestamp.isoformat(),
-            self.actor,
-            self.action,
-            self.payload_hash,
-        ])
+        data = "|".join(
+            [
+                self.prev_hash,
+                str(self.id),
+                self.timestamp.isoformat(),
+                self.actor,
+                self.action,
+                self.payload_hash,
+            ]
+        )
         return hashlib.sha256(data.encode()).hexdigest()
 
 

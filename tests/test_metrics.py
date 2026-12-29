@@ -85,7 +85,9 @@ def test_metrics_declares_emergency_stop_gauge(client: TestClient) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_workflow_creation_increments_counter(client: TestClient, auth_headers: dict[str, str]) -> None:
+def test_workflow_creation_increments_counter(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
     """Creating a workflow via the API increments the workflows_created counter."""
     before = client.get("/metrics").text
     assert "agentguard_workflows_created_total" in before

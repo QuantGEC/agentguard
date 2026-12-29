@@ -13,7 +13,7 @@ class WorkflowRunState(TypedDict):
     """Mutable state threaded through all 6 workflow nodes."""
 
     # Identity
-    workflow_id: str          # UUID as str (LangGraph thread_id)
+    workflow_id: str  # UUID as str (LangGraph thread_id)
     agent_id: str
     action: str
     payload: dict[str, Any]
@@ -37,12 +37,12 @@ class WorkflowRunState(TypedDict):
     reviewer_reason: str | None
 
     # Audit
-    audit_entries: list[str]   # entry hashes, in order
+    audit_entries: list[str]  # entry hashes, in order
     audit_chain_tip: str
 
     # Integrity
-    payload_hash: str | None          # sha256 of payload at intake (T-015)
-    approval_requested_at: str | None # ISO timestamp when approval was requested (T-014)
+    payload_hash: str | None  # sha256 of payload at intake (T-015)
+    approval_requested_at: str | None  # ISO timestamp when approval was requested (T-014)
 
     # Lifecycle
     status: WorkflowStatus
