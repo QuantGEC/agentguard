@@ -1,0 +1,46 @@
+# Version control
+.git/
+.gitignore
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Testing artifacts
+tests/
+.pytest_cache/
+htmlcov/
+coverage.xml
+.coverage
+
+# Evidence and documentation
+evidence/
+docs/
+scripts/
+
+# Local configuration and secrets
+.env
+.env.*
+*.env
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Locust reports
+locustfile.py
+
+# CI configuration (not needed at runtime)
+.github/

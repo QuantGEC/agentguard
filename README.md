@@ -11,7 +11,7 @@
 AgentGuard is an independent control plane for agentic AI operating in financial services. It
 intercepts every agent action before execution, evaluates it against OPA governance policies and
 configurable risk limits, enforces a human-in-the-loop approval gate for high-risk decisions, and
-records a tamper-evident hash-chained audit trail that satisfies SEC 17a-4, MiFID II, and FINRA
+records a tamper-evident hash-chained audit trail architected to support SEC 17a-4, MiFID II, and FINRA
 recordkeeping obligations — all without coupling to any specific LLM framework or agent SDK.
 
 ---
@@ -91,7 +91,7 @@ tests/test_financial_limits.py ..............                 [  62%]
 tests/test_audit_chain.py .................                   [  79%]
 tests/test_tokens.py ...............                          [  94%]
 ...
-========================= 100 passed, 9 skipped in 4.21s =================
+=================== 100 passed, 9 skipped in ~65s ====================
 Coverage: 94% (src/agentguard)
 ```
 

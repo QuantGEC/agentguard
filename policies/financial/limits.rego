@@ -24,12 +24,12 @@ violations contains msg if {
 	)
 }
 
-# Sector concentration > 30%
+# Sector concentration > 25%
 violations contains msg if {
 	input.action in {"allocate", "rebalance"}
-	input.sector_pct > 30
+	input.sector_pct > 25
 	msg := sprintf(
-		"sector exposure %.2f%% exceeds 30%% limit",
+		"sector exposure %.2f%% exceeds 25%% limit",
 		[input.sector_pct],
 	)
 }

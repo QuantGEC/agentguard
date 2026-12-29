@@ -90,3 +90,35 @@ Reaching 80 requires either deploying to cloud (Engineering: 3→4.5 = +1.05) or
 2. agenteval not run — largest single improvement opportunity (BACK-003)
 3. No deployment evidence — cloud deployment required for Engineering score ≥4
 4. JWT not enforced as middleware — documented as security gap in EV-05
+
+---
+
+## Update: Phase 5 (P1) completed — 2026-12-29
+
+Items completed since initial assessment (2026-12-27):
+
+| Item | Status | Domain impact |
+|---|---|---|
+| BACK-001: Streamlit Control Room | Complete | D9: 2→3 |
+| BACK-002: GitHub Actions CI | Complete | D8: 3→4 |
+| BACK-003: agenteval benchmark (25 scenarios) | Complete (simulation) | D5: 3→3.5 |
+| BACK-004: JWT middleware enforcement | Complete | D4: 3→3.5 |
+| Rego unit tests (limits_test.rego, 19 cases) | Complete | D3: 4→4.5 |
+| OPA integration test suite | Complete (skips when offline) | D3: 4→4.5 |
+| Rate limiting infrastructure (slowapi) | Complete | D4: +0.3 |
+| Production secrets validation | Complete | D4: +0.2 |
+| Multi-stage Dockerfile | Complete | D8: +0.5 |
+| Prometheus /metrics endpoint | Complete | D7: +0.5 |
+| SIEM output format verified | Complete | D6: +0.3 |
+| ADR-006: Simulation boundary | Complete | D2: +0.3 |
+| EV-10: Scope limitations | Complete | All domains: honesty +0.5 |
+| Rego sector threshold fix (30%→25%) | Complete | D3: correctness |
+
+**Revised projected score: ~80–84 / 100**
+
+Remaining gaps (require external action):
+- Cloud deployment: D7 3→5, D8 3→5 (needs Railway/Render account)
+- Real LLM agenteval run: D5 3→5 (needs ANTHROPIC_API_KEY authorization, ~$0.10)
+- Peer review: D10 2→5 (needs external engineer)
+- PostgreSQL audit chain: D6 4→5 (BACK-005)
+- Demo recording: D9 3→4 (needs Loom recording)

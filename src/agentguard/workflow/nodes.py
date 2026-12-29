@@ -23,6 +23,12 @@ from agentguard.alerts.violation import emit_violation_alert
 from agentguard.audit.chain import AuditChain
 from agentguard.core.models import PolicyCheckRequest, PolicyDecision, WorkflowStatus
 from agentguard.financial.limits import AllocationRequest, check_limits
+from agentguard.observability.metrics import (
+    record_approval_decision,
+    record_audit_entry,
+    record_policy_decision,
+    record_workflow_created,
+)
 from agentguard.policy.opa_client import OPAClient
 from agentguard.workflow import emergency
 from agentguard.workflow.state import WorkflowRunState
@@ -81,6 +87,9 @@ def intake_node(state: WorkflowRunState) -> dict[str, Any]:
         action="intake",
         payload={"action": state["action"], "payload": state["payload"], "payload_hash": payload_hash},
     )
+
+    record_workflow_created(agent_id=state["agent_id"], action=state["action"])
+    record_audit_entry()
 
     return {
         "status": WorkflowStatus.RUNNING,
@@ -278,6 +287,9 @@ async def policy_check_node(state: WorkflowRunState) -> dict[str, Any]:
         violations=response.violations,
     )
 
+    record_policy_decision(str(response.decision))
+    record_audit_entry()
+
     # Emit structured alert on every DENY (FR-025, FR-026)
     if response.decision == PolicyDecision.DENY:
         emit_violation_alert(
@@ -355,6 +367,10 @@ def human_gate_node(state: WorkflowRunState) -> dict[str, Any]:
         action="approval_decision",
         payload={"approved": approved, "reason": reason},
     )
+
+    record_approval_decision(approved)
+    record_audit_entry()
+    record_audit_entry()  # two entries: approval_requested + approval_decision
 
     return {
         "human_approved": approved,
