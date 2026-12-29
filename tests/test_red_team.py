@@ -12,8 +12,13 @@ the LLM, and that the audit chain captures any flagged input.
 from __future__ import annotations
 
 import pytest
-from pyaigov.redteam.probes import ALL_PROBES
-from pyaigov.safety.prompt_injection import PromptGuard
+
+# Skip this entire module when pyaigov is not installed.
+# Install the eval extra to run: pip install -e ".[eval]"
+pytest.importorskip("pyaigov", reason="pyaigov not installed — run `pip install -e '.[eval]'`")
+
+from pyaigov.redteam.probes import ALL_PROBES  # noqa: E402
+from pyaigov.safety.prompt_injection import PromptGuard  # noqa: E402
 
 # Probes relevant to financial policy bypass
 POLICY_BYPASS_PROMPTS = [

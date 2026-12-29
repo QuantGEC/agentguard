@@ -8,9 +8,6 @@ dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.30.0",
     "httpx>=0.27",
-    # Governance foundations (hosted on GitHub — not yet on PyPI)
-    "agenteval @ git+https://github.com/QuantGEC/agenteval.git",
-    "pyaigov @ git+https://github.com/QuantGEC/pyaigov.git",
     # Data / persistence
     "sqlalchemy[asyncio]>=2.0",
     "asyncpg>=0.29",
@@ -34,6 +31,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Governance evaluation frameworks — hosted on GitHub, not on PyPI.
+# Install with: pip install -e ".[eval]"
+# CI omits these; tests that need them use pytest.importorskip.
+eval = [
+    "agenteval @ git+https://github.com/QuantGEC/agenteval.git",
+    "pyaigov @ git+https://github.com/QuantGEC/pyaigov.git",
+]
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.23",
