@@ -36,7 +36,12 @@ class OPAClient:
         an unexpected payload (fail-closed).
         """
         url = f"{self._base_url}/v1/data/{policy_path.replace('.', '/')}"
-        input_doc = {"input": request.model_dump()}
+        # The Rego policy accesses fields at the top level of `input`
+        # (e.g. input.action, input.single_name_pct).  Sending the payload
+        # dict directly — which already contains "action" — is the correct
+        # format.  Wrapping in model_dump() would nest values under
+        # input.payload.*, which Rego would never find.
+        input_doc = {"input": request.payload}
 
         start = time.perf_counter()
         try:
