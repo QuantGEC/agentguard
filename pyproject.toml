@@ -18,7 +18,9 @@ dependencies = [
     "pydantic-settings>=2.0",
     # Workflow orchestration (Phase 1 + 2)
     "langgraph>=0.2.0",
+    "langgraph-checkpoint-sqlite>=2.0",
     "langgraph-checkpoint-postgres>=2.0",
+    "aiosqlite>=0.20",
     "psycopg[pool]>=3.1",
     # Observability
     "langfuse>=2.0",
